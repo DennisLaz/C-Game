@@ -15,6 +15,7 @@ exports.handler = async (event) => {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return reply(500, { error: 'GEMINI_API_KEY is not set on the server' });
 
+  
   let b;
   try { b = JSON.parse(event.body || '{}'); } catch { return reply(400, { error: 'Bad JSON' }); }
   if (process.env.TEACHER_PASS && b.pass !== process.env.TEACHER_PASS)
