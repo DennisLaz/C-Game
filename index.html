@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>C Quest</title>
+<style>
+/* All visual choices live in these variables, restyle here later. */
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1c1c1a;--mute:#6b6a64;--line:#e0ded6;--acc:#4f46e5;--ok:#2f7d32;--bad:#c62828;--lock:#b9b7ae;--r:12px}
+@media(prefers-color-scheme:dark){:root{--bg:#161615;--card:#222221;--ink:#eeede8;--mute:#9b9a93;--line:#363634;--acc:#8b85ff;--ok:#66bb6a;--bad:#ef5350;--lock:#555}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:760px;margin:0 auto;padding:1rem}
+header{display:flex;gap:1rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:1rem}
+h1{font-size:1.3rem;margin:0}
+.stats{display:flex;gap:.9rem;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1rem;margin-bottom:.75rem}
+.lvl{display:flex;gap:1rem;align-items:center;cursor:pointer}
+.lvl.locked{opacity:.55;cursor:not-allowed}
+.num{width:2.4rem;height:2.4rem;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+.locked .num{background:var(--lock)}
+.grow{flex:1;min-width:0}
+.mute{color:var(--mute);font-size:.85rem}
+.bar{height:8px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:.35rem}
+.bar>i{display:block;height:100%;background:var(--acc);transition:width .4s}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.75rem;overflow-x:auto;font:14px/1.5 ui-monospace,Consolas,monospace}
+button{font:inherit;padding:.55rem 1rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.p{background:var(--acc);color:#fff;border-color:var(--acc)}
+button:disabled{opacity:.5;cursor:default}
+.opt{display:block;width:100%;text-align:left;margin:.4rem 0}
+.opt.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,var(--card))}
+.opt.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 15%,var(--card))}
+input[type=text],input[type=password]{font:inherit;padding:.5rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+.fb{font-weight:600}.fb.ok{color:var(--ok)}.fb.bad{color:var(--bad)}
+.row{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.75rem}
+.tag{font-size:.75rem;border:1px solid var(--line);border-radius:99px;padding:0 .5rem}
+.rv{display:flex;gap:.5rem;align-items:flex-start;margin:.3rem 0}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>C Quest</h1>
+    <div class="stats" id="stats"></div>
+    <button id="tbtn">Teacher</button>
+  </header>
+  <div id="app"></div>
+</main>
+
+<script>
+/* ============ CONFIG: tune the adaptive model here ============ */
+const CFG = {
+  START: 1000,                 // starting rating for every level
+  K: 32,                       // how fast ratings move
+  DR: {1: 900, 2: 1100, 3: 1300}, // difficulty -> question rating (easy / medium / hard)
+  MASTER: 1150,                // rating needed to master a level
+  MIN_N: 5,                    // minimum answers in a level before it can count as mastered
+  XP: {1: 10, 2: 20, 3: 30},   // XP for a correct answer by difficulty
+  LANG: 'English',             // language requested from the AI
+  API: '/.netlify/functions/generate',
+  KEY: 'cquest.v1'
+};
+
+/* ============ helpers ============ */
+const $ = s => document.querySelector(s), app = $('#app');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const day = off => { const d = new Date(); d.setDate(d.getDate() + off); return d.toLocaleDateString('en-CA'); };
+
+/* ============ demo question bank (used until a teacher generates a course) ============ */
+// m = multiple choice [type, difficulty, prompt, code, options, answerIndex, explanation]
+// g = fill the gap    [type, difficulty, prompt, code, acceptedAnswers, explanation]
+const TOPICS = ['Variables & I/O', 'Operators', 'Conditionals', 'Loops', 'Functions'];
+const BANK = [
+ [['m',1,'Which format specifier prints an int with printf?','',['%d','%f','%c','%s'],0,'%d is the specifier for int.'],
+  ['g',1,'Fill in the blank so the program prints the integer.','int age = 20;\nprintf("%____", age);',['d'],'%d prints an int.'],
+  ['m',2,'What does this print?','int x = 7 / 2;\nprintf("%d", x);',['3.5','3','4','2'],1,'Dividing two ints gives an int: the fraction is dropped.'],
+  ['m',3,'What is wrong with this scanf call?','int n;\nscanf("%d", n);',['Missing & before n','%d should be %i','n must be a float','Nothing'],0,'scanf needs the address of the variable: &n.']],
+ [['m',1,'What is the value of 5 % 3?','',['2','1','0','1.67'],0,'% is the remainder: 5 = 1*3 + 2.'],
+  ['g',1,'Fill in the operator that checks equality.','if (a ____ b)',['=='],'= assigns, == compares.'],
+  ['m',2,'What does this print?','int a = 5;\nint b = a++ + 2;\nprintf("%d %d", a, b);',['6 7','5 7','6 8','7 7'],0,'a++ uses 5 first (b = 7), then a becomes 6.'],
+  ['m',3,'What does this expression evaluate to?','!(1 && 0) || 0',['0','1','Compile error','Undefined'],1,'(1 && 0) is 0, ! makes it 1, and 1 || 0 is 1.']],
+ [['m',1,'Which keyword introduces the alternative branch of an if?','',['else','then','otherwise','elif'],0,'C uses else.'],
+  ['g',1,'Fill in the missing keyword.','if (x > 0) {\n  printf("positive");\n} ____ {\n  printf("not positive");\n}',['else'],'else runs when the condition is false.'],
+  ['m',2,'What does this print?','int x = 5;\nif (x = 0)\n  printf("zero");\nelse\n  printf("other");',['zero','other','Nothing','Compile error'],1,'x = 0 assigns 0 (which is false), so the else branch runs.'],
+  ['m',3,'What does this print?','int n = 1;\nswitch (n) {\n  case 1: printf("A");\n  case 2: printf("B"); break;\n  default: printf("C");\n}',['A','AB','ABC','B'],1,'Without break, execution falls through into case 2.']],
+ [['m',1,'How many times does the body of this loop run?','for (int i = 0; i < 3; i++)',['3','2','4','Infinite'],0,'i takes the values 0, 1, 2.'],
+  ['g',1,'Fill in the keyword.','int i = 0;\n____ (i < 5) {\n  i++;\n}',['while'],'while repeats as long as the condition is true.'],
+  ['m',2,'What does this print?','int s = 0;\nfor (int i = 1; i <= 4; i++)\n  s += i;\nprintf("%d", s);',['10','6','15','4'],0,'1 + 2 + 3 + 4 = 10.'],
+  ['m',3,'What happens here?','int i = 10;\nwhile (i > 0)\n  i += 1;',['Infinite loop','Runs 10 times','Never runs','Compile error'],0,'i keeps growing, so i > 0 never becomes false.']],
+ [['m',1,'Which return type means "returns nothing"?','',['void','null','int','empty'],0,'void marks a function with no return value.'],
+  ['g',1,'Fill in the return type.','____ square(int x) {\n  return x * x;\n}',['int'],'x * x is an int, so the function returns int.'],
+  ['m',2,'What does this print?','void inc(int x) { x++; }\nint main() {\n  int a = 1;\n  inc(a);\n  printf("%d", a);\n}',['1','2','0','Compile error'],0,'C passes arguments by value, so inc changes only its own copy.'],
+  ['m',3,'What does f(4) return?','int f(int n) {\n  if (n <= 1) return 1;\n  return n * f(n - 1);\n}',['24','10','12','4'],0,'4 * 3 * 2 * 1 = 24.']]
+];
+const demo = () => ({topics: TOPICS.map((name, i) => ({id: 't' + (i + 1), name, qs: BANK[i].map((q, j) => {
+  const id = `t${i + 1}q${j + 1}`;
+  return q[0] === 'm'
+    ? {id, type: 'mcq', d: q[1], prompt: q[2], code: q[3], options: q[4], answer: q[5], why: q[6]}
+    : {id, type: 'gap', d: q[1], prompt: q[2], code: q[3], accept: q[4], why: q[5]};
+})}))});
+
+/* ============ state ============ */
+function fresh() { return {p: {}, xp: 0, streak: 0, last: '', course: null}; }
+function load() { try { return JSON.parse(localStorage.getItem(CFG.KEY)) || fresh(); } catch { return fresh(); } }
+let st = load(), course = null, draft = null;
+const save = () => { try { localStorage.setItem(CFG.KEY, JSON.stringify(st)); } catch {} };
+const P = id => st.p[id] || (st.p[id] = {r: CFG.START, n: 0, c: 0, seen: {}});
+const mastery = id => clamp((P(id).r - 800) / (CFG.MASTER - 800), 0, 1);
+const mastered = id => P(id).n >= CFG.MIN_N && P(id).r >= CFG.MASTER;
+const unlocked = i => i === 0 || mastered(course.topics[i - 1].id);
+const liveStreak = () => (st.last === day(0) || st.last === day(-1)) ? st.streak : 0;
+const hud = () => $('#stats').innerHTML = `<span>🔥 ${liveStreak()}</span><span>⭐ ${st.xp} XP</span>`;
+
+/* ============ adaptive core ============ */
+// Pick the question whose difficulty is closest to just above the student's rating,
+// preferring questions seen least often.
+function pick(t, lastId) {
+  const p = P(t.id), pool = t.qs.length > 1 ? t.qs.filter(q => q.id !== lastId) : t.qs;
+  return pool.map(q => ({q, s: (p.seen[q.id] || 0) * 1000 + Math.abs(CFG.DR[q.d] - (p.r + 50)) + Math.random() * 30}))
+             .sort((a, b) => a.s - b.s)[0].q;
+}
+const norm = s => String(s).toLowerCase().replace(/\s+/g, '');
+const grade = (q, v) => q.type === 'mcq' ? v === q.answer : q.accept.some(a => norm(a) === norm(v));
+
+// Elo update: rating of THIS level moves against the question's difficulty rating.
+// Easy questions give almost nothing once the rating is above them, so grinding doesn't work.
+function record(t, q, ok) {
+  const p = P(t.id), D = CFG.DR[q.d], old = p.r;
+  const E = 1 / (1 + 10 ** ((D - p.r) / 400));
+  p.r += CFG.K * ((ok ? 1 : 0) - E);
+  p.n++; if (ok) p.c++;
+  p.seen[q.id] = (p.seen[q.id] || 0) + 1;
+  if (ok) st.xp += CFG.XP[q.d];
+  if (st.last !== day(0)) { st.streak = st.last === day(-1) ? st.streak + 1 : 1; st.last = day(0); }
+  save();
+  return Math.round(p.r - old);
+}
+
+/* ============ views ============ */
+function map() {
+  hud();
+  app.innerHTML = `<p class="mute">Master each level to unlock the next. Harder questions raise your rating faster; easy ones barely move it once you are past them.</p>` +
+    course.topics.map((t, i) => {
+      const u = unlocked(i), p = P(t.id), m = Math.round(mastery(t.id) * 100);
+      return `<div class="card lvl ${u ? '' : 'locked'}" data-i="${i}"><div class="num">${u ? i + 1 : '🔒'}</div><div class="grow"><b>${esc(t.name)}</b> ${mastered(t.id) ? '✅' : ''}
+        <div class="mute">${u ? `Rating ${Math.round(p.r)} · ${p.n} answered · ${p.n ? Math.round(100 * p.c / p.n) : 0}% correct` : `Master level ${i} to unlock`}</div>
+        <div class="bar"><i style="width:${m}%"></i></div></div></div>`;
+    }).join('');
+  app.querySelectorAll('.lvl').forEach(e => e.onclick = () => { const i = +e.dataset.i; if (unlocked(i)) quiz(course.topics[i]); });
+}
+
+function quiz(t, last) {
+  hud();
+  const q = pick(t, last), m = Math.round(mastery(t.id) * 100);
+  let h = `<div class="card"><div class="mute">${esc(t.name)} · mastery ${m}% <span class="tag">${['', 'Easy', 'Medium', 'Hard'][q.d]}</span></div>
+    <div class="bar"><i style="width:${m}%"></i></div><p><b>${esc(q.prompt)}</b></p>${q.code ? `<pre>${esc(q.code)}</pre>` : ''}`;
+  h += q.type === 'mcq'
+    ? q.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')
+    : `<input type="text" id="gap" placeholder="Type your answer" autocomplete="off"><div class="row"><button class="p" id="sub">Check</button></div>`;
+  app.innerHTML = h + `<div id="fb"></div><div class="row"><button id="back">Back to levels</button></div></div>`;
+  $('#back').onclick = map;
+  let fin = false;
+  const done = v => {
+    if (fin) return; fin = true;
+    const was = mastered(t.id), ok = grade(q, v), dr = record(t, q, ok), now = mastered(t.id);
+    if (q.type === 'mcq') app.querySelectorAll('.opt').forEach((b, i) => { b.disabled = true; if (i === q.answer) b.classList.add('ok'); else if (i === v) b.classList.add('bad'); });
+    else { $('#gap').disabled = true; $('#sub').disabled = true; }
+    const idx = course.topics.indexOf(t), up = !was && now ? (course.topics[idx + 1] ? '<p class="fb ok">Level mastered. The next level is unlocked.</p>' : '<p class="fb ok">Final level mastered.</p>') : '';
+    $('#fb').innerHTML = `<p class="fb ${ok ? 'ok' : 'bad'}">${ok ? 'Correct!' : 'Not quite.'} <span class="mute">${dr >= 0 ? '+' : ''}${dr} rating${ok ? ` · +${CFG.XP[q.d]} XP` : ''}</span></p>
+      <p>${esc(q.why)}${!ok && q.type === 'gap' ? ` <i>Accepted: ${esc(q.accept[0])}</i>` : ''}</p>${up}<div class="row"><button class="p" id="nx">Next question</button></div>`;
+    $('#nx').onclick = () => quiz(t, q.id); $('#nx').focus(); hud();
+  };
+  if (q.type === 'mcq') app.querySelectorAll('.opt').forEach(b => b.onclick = () => done(+b.dataset.i));
+  else { $('#sub').onclick = () => done($('#gap').value); $('#gap').onkeydown = e => { if (e.key === 'Enter') done($('#gap').value); }; $('#gap').focus(); }
+}
+
+/* ============ teacher: generate a course from PDF slides ============ */
+const api = async b => {
+  const r = await fetch(CFG.API, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...b, lang: CFG.LANG, pass: $('#pass').value})});
+  const j = await r.json().catch(() => ({error: 'Bad response (is the Netlify function running?)'}));
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+};
+const b64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
+
+// Validate AI output; drop anything malformed.
+function clean(qs, tid) {
+  return (qs || []).map((q, j) => {
+    const base = {id: `${tid}g${j + 1}`, d: clamp(+q.difficulty || 2, 1, 3), prompt: q.prompt, code: q.code || '', why: q.explanation || ''};
+    if (q.type === 'mcq' && Array.isArray(q.options) && q.options.length >= 2 && Number.isInteger(q.answer) && q.options[q.answer] != null)
+      return {...base, type: 'mcq', options: q.options.map(String), answer: q.answer};
+    if (q.type === 'gap' && Array.isArray(q.answer) && q.answer.length)
+      return {...base, type: 'gap', accept: q.answer.map(String)};
+    return null;
+  }).filter(q => q && q.prompt);
+}
+
+function teacher() {
+  app.innerHTML = `<div class="card"><b>Teacher tools</b>
+    <p class="mute">Upload lecture slides (PDF, up to about 4 MB). The AI proposes 5 topics and a question bank. Review it, remove bad questions, then publish.</p>
+    <input type="file" id="pdf" accept="application/pdf"><br><br>
+    <input type="password" id="pass" placeholder="Teacher passcode (if one is set on the server)">
+    <div class="row"><button class="p" id="gen">Generate with AI</button><button id="exp">Download course.json</button><button id="demo">Load demo course</button><button id="rst">Reset my progress</button><button id="back">Back</button></div>
+    <p id="msg" class="mute"></p><div id="rev"></div></div>`;
+  const msg = s => $('#msg').textContent = s;
+  $('#back').onclick = map;
+  $('#demo').onclick = () => { st.course = null; course = demo(); st.p = {}; save(); map(); };
+  $('#rst').onclick = () => { st.p = {}; st.xp = 0; st.streak = 0; st.last = ''; save(); map(); };
+  $('#exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(course, null, 1)], {type: 'application/json'})); a.download = 'course.json'; a.click(); };
+  $('#gen').onclick = async () => {
+    const f = $('#pdf').files[0];
+    if (!f) return msg('Choose a PDF first.');
+    if (f.size > 4e6) return msg('PDF is too large for this prototype (limit about 4 MB).');
+    try {
+      const pdf = await b64(f); msg('Finding topics...');
+      const {topics} = await api({action: 'outline', pdf, n: 5});
+      const out = [], list = (topics || []).slice(0, 5);
+      for (const [i, t] of list.entries()) {
+        msg(`Writing questions ${i + 1}/${list.length}: ${t.name}...`);
+        const {questions} = await api({action: 'questions', pdf, topic: t.name, count: 8});
+        out.push({id: 't' + (i + 1), name: t.name, qs: clean(questions, 't' + (i + 1))});
+      }
+      draft = {topics: out}; review(); msg('Review the questions, remove any that are wrong, then publish.');
+    } catch (e) { msg('Error: ' + e.message); }
+  };
+  function review() {
+    $('#rev').innerHTML = draft.topics.map((t, ti) => `<h4>${ti + 1}. ${esc(t.name)} (${t.qs.length} questions)</h4>` +
+      t.qs.map((q, qi) => `<div class="rv mute"><button data-t="${ti}" data-q="${qi}">Remove</button><span>[${q.type}, level ${q.d}] ${esc(q.prompt)}</span></div>`).join('')).join('') +
+      `<div class="row"><button class="p" id="pub">Publish course</button></div>`;
+    $('#rev').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { draft.topics[+b.dataset.t].qs.splice(+b.dataset.q, 1); review(); });
+    $('#pub').onclick = () => {
+      if (draft.topics.some(t => !t.qs.length)) return msg('Every topic needs at least one question.');
+      st.course = draft; course = draft; st.p = {}; save(); map();
+    };
+  }
+}
+
+/* ============ start ============ */
+(async () => {
+  // Order: course published in this browser > course.json deployed next to this file > built-in demo.
+  course = st.course || await fetch('course.json').then(r => r.ok ? r.json() : null).catch(() => null) || demo();
+  $('#tbtn').onclick = teacher;
+  map();
+})();
+</script>
+</body>
+</html>
