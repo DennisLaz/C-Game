@@ -122,7 +122,7 @@ function pick(t, lastId) {
 }
 const norm = s => String(s).toLowerCase().replace(/\s+/g, '');
 const grade = (q, v) => q.type === 'mcq' ? v === q.answer : q.accept.some(a => norm(a) === norm(v));
-
+ 
 // Elo update: rating of THIS level moves against the question's difficulty rating.
 // Easy questions give almost nothing once the rating is above them, so grinding doesn't work.
 function record(t, q, ok) {
