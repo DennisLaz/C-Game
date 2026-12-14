@@ -91,7 +91,8 @@ ${slides}`;
   const model = process.env.OPENROUTER_MODEL || 'openrouter/free';
   const fallbacks = (process.env.OPENROUTER_FALLBACKS || '').split(',').map(s => s.trim()).filter(Boolean);
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), parseInt(process.env.TIMEOUT_MS, 10) || 8500);
+  const limit = parseInt(process.env.TIMEOUT_MS, 10) || 8500;
+  const timer = setTimeout(() => ctrl.abort(), limit);
  
   try {
     const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -107,6 +108,7 @@ ${slides}`;
         ...(fallbacks.length ? { models: [model, ...fallbacks] } : { model }),
         messages: [{ role: 'user', content: prompt }],
         response_format: { type: 'json_object' },
+        reasoning: { enabled: false }, // best effort: models without a thinking mode ignore it
         max_tokens: maxTokens,
         temperature: 0.7,
       }),
@@ -139,7 +141,7 @@ ${slides}`;
     return reply(200, parsed);
   } catch (e) {
     if (e.name === 'AbortError')
-      return reply(504, { error: 'The AI took too long for this step.' });
+      return reply(504, { error: `The AI (${model}) did not answer within ${limit / 1000}s.` });
     return reply(502, { error: 'Generation failed: ' + e.message });
   } finally {
     clearTimeout(timer);
