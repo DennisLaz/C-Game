@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>C Quest</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
 /* All visual choices live in these variables, restyle here later. */
 :root{--bg:#f6f5f1;--card:#fff;--ink:#1c1c1a;--mute:#6b6a64;--line:#e0ded6;--acc:#4f46e5;--ok:#2f7d32;--bad:#c62828;--lock:#b9b7ae;--r:12px}
@@ -13,6 +14,8 @@ body{margin:0;font:16px/1.55 system-ui,sans-serif;background:var(--bg);color:var
 main{max-width:760px;margin:0 auto;padding:1rem}
 header{display:flex;gap:1rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:1rem}
 h1{font-size:1.3rem;margin:0}
+h3{font-size:1.05rem;margin:1.2rem 0 .5rem}
+h4{margin:1rem 0 .3rem}
 .stats{display:flex;gap:.9rem;font-weight:600}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1rem;margin-bottom:.75rem}
 .lvl{display:flex;gap:1rem;align-items:center;cursor:pointer}
@@ -30,11 +33,15 @@ button:disabled{opacity:.5;cursor:default}
 .opt{display:block;width:100%;text-align:left;margin:.4rem 0}
 .opt.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,var(--card))}
 .opt.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 15%,var(--card))}
-input[type=text],input[type=password]{font:inherit;padding:.5rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+input[type=text],input[type=password],input[type=number]{font:inherit;padding:.5rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+input[type=number]{width:5rem}
 .fb{font-weight:600}.fb.ok{color:var(--ok)}.fb.bad{color:var(--bad)}
 .row{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.75rem}
 .tag{font-size:.75rem;border:1px solid var(--line);border-radius:99px;padding:0 .5rem}
-.rv{display:flex;gap:.5rem;align-items:flex-start;margin:.3rem 0}
+.rv{display:flex;gap:.5rem;align-items:flex-start;margin:.4rem 0}
+.rv .nm{flex:1}
+.rv details{flex:1;min-width:0}
+summary{cursor:pointer}
 </style>
 </head>
 <body>
@@ -46,9 +53,9 @@ input[type=text],input[type=password]{font:inherit;padding:.5rem;border-radius:8
   </header>
   <div id="app"></div>
 </main>
-
+ 
 <script>
-/* ============ CONFIG: tune the adaptive model here ============ */
+/* ============ CONFIG: tune the adaptive model and generation here ============ */
 const CFG = {
   START: 1000,                 // starting rating for every level
   K: 32,                       // how fast ratings move
@@ -56,18 +63,24 @@ const CFG = {
   MASTER: 1150,                // rating needed to master a level
   MIN_N: 5,                    // minimum answers in a level before it can count as mastered
   XP: {1: 10, 2: 20, 3: 30},   // XP for a correct answer by difficulty
+  PER_LEVEL: 8,                // questions to generate per level
+  BATCH: 4,                    // questions per AI request (keep small to stay under the time limit)
+  RETRIES: 3,                  // attempts per AI request
   LANG: 'English',             // language requested from the AI
   API: '/.netlify/functions/generate',
-  KEY: 'cquest.v1'
+  KEY: 'cquest.v1',
+  DRAFT: 'cquest.draft'
 };
-
+ 
 /* ============ helpers ============ */
 const $ = s => document.querySelector(s), app = $('#app');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 const day = off => { const d = new Date(); d.setDate(d.getDate() + off); return d.toLocaleDateString('en-CA'); };
-
-/* ============ demo question bank (used until a teacher generates a course) ============ */
+const say = s => { const e = $('#msg'); if (e) e.textContent = s; };
+ 
+/* ============ demo lecture (shown only while no real lecture exists) ============ */
 // m = multiple choice [type, difficulty, prompt, code, options, answerIndex, explanation]
 // g = fill the gap    [type, difficulty, prompt, code, acceptedAnswers, explanation]
 const TOPICS = ['Variables & I/O', 'Operators', 'Conditionals', 'Loops', 'Functions'];
@@ -93,25 +106,43 @@ const BANK = [
   ['m',2,'What does this print?','void inc(int x) { x++; }\nint main() {\n  int a = 1;\n  inc(a);\n  printf("%d", a);\n}',['1','2','0','Compile error'],0,'C passes arguments by value, so inc changes only its own copy.'],
   ['m',3,'What does f(4) return?','int f(int n) {\n  if (n <= 1) return 1;\n  return n * f(n - 1);\n}',['24','10','12','4'],0,'4 * 3 * 2 * 1 = 24.']]
 ];
-const demo = () => ({topics: TOPICS.map((name, i) => ({id: 't' + (i + 1), name, qs: BANK[i].map((q, j) => {
+const demoLecture = () => ({id: 'demo', name: 'Demo: C basics', levels: TOPICS.map((name, i) => ({id: 't' + (i + 1), name, qs: BANK[i].map((q, j) => {
   const id = `t${i + 1}q${j + 1}`;
   return q[0] === 'm'
     ? {id, type: 'mcq', d: q[1], prompt: q[2], code: q[3], options: q[4], answer: q[5], why: q[6]}
     : {id, type: 'gap', d: q[1], prompt: q[2], code: q[3], accept: q[4], why: q[5]};
 })}))});
-
+ 
 /* ============ state ============ */
+// course = { lectures: [ { id, name, levels: [ { id, name, summary, qs: [question] } ] } ] }
 function fresh() { return {p: {}, xp: 0, streak: 0, last: '', course: null}; }
 function load() { try { return JSON.parse(localStorage.getItem(CFG.KEY)) || fresh(); } catch { return fresh(); } }
 let st = load(), course = null, draft = null;
 const save = () => { try { localStorage.setItem(CFG.KEY, JSON.stringify(st)); } catch {} };
+const loadDraft = () => { try { return JSON.parse(localStorage.getItem(CFG.DRAFT)); } catch { return null; } };
+const saveDraft = () => { try { localStorage.setItem(CFG.DRAFT, JSON.stringify(draft)); } catch { say('Could not save the draft (browser storage full?).'); } };
+const dropDraft = () => { draft = null; try { localStorage.removeItem(CFG.DRAFT); } catch {} };
+ 
+// Accepts the new format and the old single-course format ({topics:[...]}).
+function normalize(c) {
+  if (!c) return {lectures: []};
+  if (c.topics) return {lectures: [{id: 'l0', name: 'Course', levels: c.topics.map(t => ({id: t.id, name: t.name, qs: t.qs}))}]};
+  return {lectures: c.lectures || []};
+}
+async function loadCourse() {
+  const c = normalize(st.course || await fetch('course.json').then(r => r.ok ? r.json() : null).catch(() => null));
+  return c.lectures.length ? c : {lectures: [demoLecture()]};
+}
+const realLectures = () => course.lectures.filter(l => l.id !== 'demo');
+ 
 const P = id => st.p[id] || (st.p[id] = {r: CFG.START, n: 0, c: 0, seen: {}});
 const mastery = id => clamp((P(id).r - 800) / (CFG.MASTER - 800), 0, 1);
 const mastered = id => P(id).n >= CFG.MIN_N && P(id).r >= CFG.MASTER;
-const unlocked = i => i === 0 || mastered(course.topics[i - 1].id);
+// Levels unlock in order WITHIN a lecture. Lectures are independent: all are open from the start.
+const unlocked = (lec, i) => i === 0 || mastered(lec.levels[i - 1].id);
 const liveStreak = () => (st.last === day(0) || st.last === day(-1)) ? st.streak : 0;
 const hud = () => $('#stats').innerHTML = `<span>🔥 ${liveStreak()}</span><span>⭐ ${st.xp} XP</span>`;
-
+ 
 /* ============ adaptive core ============ */
 // Pick the question whose difficulty is closest to just above the student's rating,
 // preferring questions seen least often.
@@ -136,24 +167,27 @@ function record(t, q, ok) {
   save();
   return Math.round(p.r - old);
 }
-
-/* ============ views ============ */
+ 
+/* ============ student views ============ */
 function map() {
   hud();
-  app.innerHTML = `<p class="mute">Master each level to unlock the next. Harder questions raise your rating faster; easy ones barely move it once you are past them.</p>` +
-    course.topics.map((t, i) => {
-      const u = unlocked(i), p = P(t.id), m = Math.round(mastery(t.id) * 100);
-      return `<div class="card lvl ${u ? '' : 'locked'}" data-i="${i}"><div class="num">${u ? i + 1 : '🔒'}</div><div class="grow"><b>${esc(t.name)}</b> ${mastered(t.id) ? '✅' : ''}
-        <div class="mute">${u ? `Rating ${Math.round(p.r)} · ${p.n} answered · ${p.n ? Math.round(100 * p.c / p.n) : 0}% correct` : `Master level ${i} to unlock`}</div>
+  app.innerHTML = `<p class="mute">Each lecture has its own levels. Master a level to unlock the next one in that lecture. Harder questions raise your rating faster; easy ones barely move it once you are past them.</p>` +
+    course.lectures.map((lec, li) => `<h3>${esc(lec.name)}</h3>` + lec.levels.map((t, i) => {
+      const u = unlocked(lec, i), p = P(t.id), m = Math.round(mastery(t.id) * 100);
+      return `<div class="card lvl ${u ? '' : 'locked'}" data-l="${li}" data-i="${i}"><div class="num">${u ? i + 1 : '🔒'}</div><div class="grow"><b>${esc(t.name)}</b> ${mastered(t.id) ? '✅' : ''}
+        <div class="mute">${u ? `Rating ${Math.round(p.r)} · ${p.n} answered · ${p.n ? Math.round(100 * p.c / p.n) : 0}% correct` : `Master "${esc(lec.levels[i - 1].name)}" to unlock`}</div>
         <div class="bar"><i style="width:${m}%"></i></div></div></div>`;
-    }).join('');
-  app.querySelectorAll('.lvl').forEach(e => e.onclick = () => { const i = +e.dataset.i; if (unlocked(i)) quiz(course.topics[i]); });
+    }).join('')).join('');
+  app.querySelectorAll('.lvl').forEach(e => e.onclick = () => {
+    const lec = course.lectures[+e.dataset.l], i = +e.dataset.i;
+    if (unlocked(lec, i)) quiz(lec, lec.levels[i]);
+  });
 }
-
-function quiz(t, last) {
+ 
+function quiz(lec, t, last) {
   hud();
   const q = pick(t, last), m = Math.round(mastery(t.id) * 100);
-  let h = `<div class="card"><div class="mute">${esc(t.name)} · mastery ${m}% <span class="tag">${['', 'Easy', 'Medium', 'Hard'][q.d]}</span></div>
+  let h = `<div class="card"><div class="mute">${esc(lec.name)} › ${esc(t.name)} · mastery ${m}% <span class="tag">${['', 'Easy', 'Medium', 'Hard'][q.d]}</span></div>
     <div class="bar"><i style="width:${m}%"></i></div><p><b>${esc(q.prompt)}</b></p>${q.code ? `<pre>${esc(q.code)}</pre>` : ''}`;
   h += q.type === 'mcq'
     ? q.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')
@@ -166,83 +200,213 @@ function quiz(t, last) {
     const was = mastered(t.id), ok = grade(q, v), dr = record(t, q, ok), now = mastered(t.id);
     if (q.type === 'mcq') app.querySelectorAll('.opt').forEach((b, i) => { b.disabled = true; if (i === q.answer) b.classList.add('ok'); else if (i === v) b.classList.add('bad'); });
     else { $('#gap').disabled = true; $('#sub').disabled = true; }
-    const idx = course.topics.indexOf(t), up = !was && now ? (course.topics[idx + 1] ? '<p class="fb ok">Level mastered. The next level is unlocked.</p>' : '<p class="fb ok">Final level mastered.</p>') : '';
+    const nxt = lec.levels[lec.levels.indexOf(t) + 1];
+    const up = !was && now ? (nxt ? '<p class="fb ok">Level mastered. The next level is unlocked.</p>' : '<p class="fb ok">Final level of this lecture mastered.</p>') : '';
     $('#fb').innerHTML = `<p class="fb ${ok ? 'ok' : 'bad'}">${ok ? 'Correct!' : 'Not quite.'} <span class="mute">${dr >= 0 ? '+' : ''}${dr} rating${ok ? ` · +${CFG.XP[q.d]} XP` : ''}</span></p>
       <p>${esc(q.why)}${!ok && q.type === 'gap' ? ` <i>Accepted: ${esc(q.accept[0])}</i>` : ''}</p>${up}<div class="row"><button class="p" id="nx">Next question</button></div>`;
-    $('#nx').onclick = () => quiz(t, q.id); $('#nx').focus(); hud();
+    $('#nx').onclick = () => quiz(lec, t, q.id); $('#nx').focus(); hud();
   };
   if (q.type === 'mcq') app.querySelectorAll('.opt').forEach(b => b.onclick = () => done(+b.dataset.i));
   else { $('#sub').onclick = () => done($('#gap').value); $('#gap').onkeydown = e => { if (e.key === 'Enter') done($('#gap').value); }; $('#gap').focus(); }
 }
-
-/* ============ teacher: generate a course from PDF slides ============ */
-const api = async b => {
-  const r = await fetch(CFG.API, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...b, lang: CFG.LANG, pass: $('#pass').value})});
-  const j = await r.json().catch(() => ({error: 'Bad response (is the Netlify function running?)'}));
-  if (!r.ok) throw new Error(j.error || r.status);
+ 
+/* ============ teacher: server calls (with retry) ============ */
+async function api(b) {
+  const r = await fetch(CFG.API, {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({...b, lang: CFG.LANG, pass: ($('#pass') || {}).value || ''})});
+  const j = await r.json().catch(() => ({error: 'Bad response from the server (is the function deployed?)'}));
+  if (!r.ok) { const e = new Error(j.error || 'HTTP ' + r.status); e.status = r.status; throw e; }
   return j;
-};
-const b64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
-
-// Validate AI output; drop anything malformed.
-function clean(qs, tid) {
-  return (qs || []).map((q, j) => {
-    const base = {id: `${tid}g${j + 1}`, d: clamp(+q.difficulty || 2, 1, 3), prompt: q.prompt, code: q.code || '', why: q.explanation || ''};
+}
+// Retries timeouts, overloads (429) and server errors; gives up at once on client errors (wrong passcode etc.).
+async function call(b) {
+  for (let a = 1; ; a++) {
+    try { return await api(b); }
+    catch (e) {
+      const s = e.status || 0;
+      if (a >= CFG.RETRIES || (s && s < 500 && s !== 429)) throw e;
+      say(`${e.message} Retrying (${a}/${CFG.RETRIES - 1})...`);
+      await sleep(2500 * a);
+    }
+  }
+}
+ 
+/* ============ teacher: slide text, in the browser ============ */
+async function readPdf(f) {
+  if (!window.pdfjsLib) throw new Error('The PDF reader did not load (check your internet connection).');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const doc = await pdfjsLib.getDocument({data: await f.arrayBuffer()}).promise, out = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    say(`Reading slide ${i}/${doc.numPages}...`);
+    const tc = await (await doc.getPage(i)).getTextContent();
+    out.push(tc.items.map(x => x.str + (x.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{2,}/g, '\n').trim());
+  }
+  return out;
+}
+// Text of slides from..to, capped so every AI request stays small.
+function deck(slides, from, to, cap) {
+  let s = '';
+  for (let i = from; i <= to && i <= slides.length; i++) {
+    const t = `[Slide ${i}]\n${slides[i - 1]}\n\n`;
+    if ((s + t).length > cap) break;
+    s += t;
+  }
+  return s;
+}
+ 
+// Validate AI questions; drop malformed and duplicate ones. Ids stay unique per level.
+function clean(qs, lvl) {
+  return (qs || []).map(q => {
+    const base = {d: clamp(+q.difficulty || 2, 1, 3), prompt: q.prompt, code: q.code || '', why: q.explanation || ''};
     if (q.type === 'mcq' && Array.isArray(q.options) && q.options.length >= 2 && Number.isInteger(q.answer) && q.options[q.answer] != null)
       return {...base, type: 'mcq', options: q.options.map(String), answer: q.answer};
     if (q.type === 'gap' && Array.isArray(q.answer) && q.answer.length)
       return {...base, type: 'gap', accept: q.answer.map(String)};
     return null;
-  }).filter(q => q && q.prompt);
+  }).filter(q => q && q.prompt && !lvl.qs.some(x => x.prompt === q.prompt)).map(q => ({id: `${lvl.id}g${++lvl.nq}`, ...q}));
 }
-
+const newLevel = (name, summary, from, to) => ({id: `${draft.id}.${++draft.nl}`, name, summary, from, to, qs: [], nq: 0});
+// Use the AI's slide ranges if they are valid; otherwise split the slides evenly.
+function fixLevels(topics, N) {
+  const L = (topics || []).slice(0, 5).map(t => newLevel(t.name, t.summary || '', t.from, t.to));
+  if (L.some(l => l.from < 1 || l.to < l.from || l.to > N)) {
+    const sz = Math.ceil(N / L.length);
+    L.forEach((l, i) => { l.from = i * sz + 1; l.to = Math.min(N, (i + 1) * sz); });
+  }
+  return L;
+}
+ 
+/* ============ teacher: views ============ */
 function teacher() {
   app.innerHTML = `<div class="card"><b>Teacher tools</b>
-    <p class="mute">Upload lecture slides (PDF, up to about 4 MB). The AI proposes 5 topics and a question bank. Review it, remove bad questions, then publish.</p>
-    <input type="file" id="pdf" accept="application/pdf"><br><br>
-    <input type="password" id="pass" placeholder="Teacher passcode (if one is set on the server)">
-    <div class="row"><button class="p" id="gen">Generate with AI</button><button id="exp">Download course.json</button><button id="demo">Load demo course</button><button id="rst">Reset my progress</button><button id="back">Back</button></div>
-    <p id="msg" class="mute"></p><div id="rev"></div></div>`;
-  const msg = s => $('#msg').textContent = s;
+    <p class="mute">Add a lecture: upload its slides, review the proposed levels, then generate and review the questions.</p>
+    <div id="lecs"></div>
+    <input type="password" id="pass" placeholder="Teacher passcode (if one is set on the server)" style="margin-top:.5rem">
+    <div class="row"><button id="exp">Download course.json</button><button id="loc">Discard local changes</button><button id="rst">Reset my progress</button><button id="back">Back to game</button></div></div>
+    <div class="card" id="work"></div>`;
   $('#back').onclick = map;
-  $('#demo').onclick = () => { st.course = null; course = demo(); st.p = {}; save(); map(); };
   $('#rst').onclick = () => { st.p = {}; st.xp = 0; st.streak = 0; st.last = ''; save(); map(); };
-  $('#exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(course, null, 1)], {type: 'application/json'})); a.download = 'course.json'; a.click(); };
-  $('#gen').onclick = async () => {
-    const f = $('#pdf').files[0];
-    if (!f) return msg('Choose a PDF first.');
-    if (f.size > 4e6) return msg('PDF is too large for this prototype (limit about 4 MB).');
-    try {
-      const pdf = await b64(f); msg('Finding topics...');
-      const {topics} = await api({action: 'outline', pdf, n: 5});
-      const out = [], list = (topics || []).slice(0, 5);
-      for (const [i, t] of list.entries()) {
-        msg(`Writing questions ${i + 1}/${list.length}: ${t.name}...`);
-        const {questions} = await api({action: 'questions', pdf, topic: t.name, count: 8});
-        out.push({id: 't' + (i + 1), name: t.name, qs: clean(questions, 't' + (i + 1))});
-      }
-      draft = {topics: out}; review(); msg('Review the questions, remove any that are wrong, then publish.');
-    } catch (e) { msg('Error: ' + e.message); }
+  $('#loc').onclick = async () => { st.course = null; save(); course = await loadCourse(); teacher(); };
+  $('#exp').onclick = () => {
+    if (!realLectures().length) return alert('Nothing to export yet: add a lecture first.');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({lectures: realLectures()}, null, 1)], {type: 'application/json'}));
+    a.download = 'course.json'; a.click();
   };
-  function review() {
-    $('#rev').innerHTML = draft.topics.map((t, ti) => `<h4>${ti + 1}. ${esc(t.name)} (${t.qs.length} questions)</h4>` +
-      t.qs.map((q, qi) => `<div class="rv mute"><button data-t="${ti}" data-q="${qi}">Remove</button><span>[${q.type}, level ${q.d}] ${esc(q.prompt)}</span></div>`).join('')).join('') +
-      `<div class="row"><button class="p" id="pub">Publish course</button></div>`;
-    $('#rev').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { draft.topics[+b.dataset.t].qs.splice(+b.dataset.q, 1); review(); });
-    $('#pub').onclick = () => {
-      if (draft.topics.some(t => !t.qs.length)) return msg('Every topic needs at least one question.');
-      st.course = draft; course = draft; st.p = {}; save(); map();
-    };
+  lecList(); work();
+}
+ 
+function lecList() {
+  const L = realLectures();
+  $('#lecs').innerHTML = L.length ? L.map(l => `<div class="rv"><span class="grow"><b>${esc(l.name)}</b> <span class="mute">${l.levels.length} levels, ${l.levels.reduce((n, x) => n + x.qs.length, 0)} questions</span></span><button data-d="${esc(l.id)}">Delete</button></div>`).join('')
+    : `<p class="mute">No lectures yet, so students see the built-in demo.</p>`;
+  $('#lecs').querySelectorAll('[data-d]').forEach(b => b.onclick = async () => {
+    if (!confirm('Delete this lecture? Students lose its levels.')) return;
+    const left = realLectures().filter(l => l.id !== b.dataset.d);
+    st.course = left.length ? {lectures: left} : null; save();
+    course = await loadCourse(); lecList();
+  });
+}
+ 
+function work() {
+  if (draft) return draft.stage === 'review' ? renderReview() : renderOutline();
+  $('#work').innerHTML = `<b>Add lecture</b><br><br><input type="text" id="ln" placeholder="Lecture name, e.g. Loops"><br><br>
+    <input type="file" id="pdf" accept="application/pdf"><div class="row"><button class="p" id="go">Analyse slides</button></div><p id="msg" class="mute"></p>`;
+  $('#go').onclick = startLecture;
+}
+ 
+// Step 1: read the slides in the browser and ask the AI for a proposed outline (one small request).
+async function startLecture() {
+  const name = $('#ln').value.trim(), f = $('#pdf').files[0];
+  if (!name) return say('Give the lecture a name.');
+  if (!f) return say('Choose a PDF first.');
+  $('#go').disabled = true;
+  try {
+    const slides = await readPdf(f);
+    if (slides.join('').length < 200) throw new Error('No readable text found in this PDF (scanned slides are not supported yet).');
+    say('Proposing levels...');
+    const n = slides.length, per = clamp(Math.floor(15000 / n), 120, 400);
+    const {topics} = await call({action: 'outline', lecture: name, total: n,
+      text: slides.map((t, i) => `[Slide ${i + 1}] ${t.slice(0, per)}`).join('\n').slice(0, 16000)});
+    draft = {id: 'l' + Date.now().toString(36), name, slides, nl: 0, levels: [], stage: 'outline'};
+    draft.levels = fixLevels(topics, n);
+    saveDraft(); renderOutline();
+  } catch (e) { say('Error: ' + e.message); $('#go').disabled = false; }
+}
+ 
+// Step 2: the teacher edits the outline before a single question is generated.
+function readOutline() {
+  const N = draft.slides.length;
+  $('#work').querySelectorAll('.rv').forEach((r, i) => {
+    const l = draft.levels[i], from = clamp(+r.querySelector('.fr').value || 1, 1, N), to = clamp(+r.querySelector('.to').value || N, from, N);
+    if (from !== l.from || to !== l.to) l.summary = ''; // a stale summary would mislead the AI
+    l.name = r.querySelector('.nm').value.trim() || l.name; l.from = from; l.to = to;
+  });
+}
+function renderOutline() {
+  const N = draft.slides.length, need = draft.levels.reduce((n, l) => n + Math.ceil(Math.max(0, CFG.PER_LEVEL - l.qs.length) / CFG.BATCH), 0);
+  const started = draft.levels.some(l => l.qs.length);
+  $('#work').innerHTML = `<b>${esc(draft.name)}</b> <span class="mute">${N} slides</span>
+    <p class="mute">Review the proposed levels. Rename them, adjust which slides each one is based on, delete a level or add your own (1 to 5 levels). No questions are generated until you press the button below.</p>` +
+    draft.levels.map(l => `<div class="rv"><input type="text" class="nm" value="${esc(l.name)}"><span class="mute">slides</span><input type="number" class="fr" min="1" max="${N}" value="${l.from}"><span class="mute">to</span><input type="number" class="to" min="1" max="${N}" value="${l.to}"><span class="mute">${l.qs.length} Qs</span><button class="del">Delete</button></div>`).join('') +
+    `<div class="row"><button id="add" ${draft.levels.length >= 5 ? 'disabled' : ''}>+ Add level</button></div>
+    <div class="row"><button class="p" id="gen" ${draft.levels.length ? '' : 'disabled'}>${started ? 'Continue generating' : 'Generate questions'}</button>${started ? '<button id="rev">Go to review</button>' : ''}<button id="disc">Discard draft</button></div>
+    <p class="mute">About ${need} AI requests (${CFG.BATCH} questions each).</p><p id="msg" class="mute"></p>`;
+  $('#work').querySelectorAll('.del').forEach((b, i) => b.onclick = () => { readOutline(); if (draft.levels.length > 1) draft.levels.splice(i, 1); saveDraft(); renderOutline(); });
+  $('#add').onclick = () => { readOutline(); draft.levels.push(newLevel('New level', '', 1, N)); saveDraft(); renderOutline(); };
+  $('#gen').onclick = generate;
+  $('#disc').onclick = () => { dropDraft(); work(); };
+  if ($('#rev')) $('#rev').onclick = () => { readOutline(); draft.stage = 'review'; saveDraft(); renderReview(); };
+}
+ 
+// Step 3: generate in small batches. Only missing questions are requested, so after any failure
+// pressing the button again simply continues; everything generated so far is already saved.
+async function generate() {
+  readOutline(); saveDraft();
+  $('#work').innerHTML = `<b>Generating questions for "${esc(draft.name)}"</b><p id="msg" class="mute"></p>`;
+  try {
+    for (const [i, l] of draft.levels.entries()) {
+      for (let b = 0; l.qs.length < CFG.PER_LEVEL && b < CFG.PER_LEVEL; b++) {
+        say(`Level ${i + 1}/${draft.levels.length} "${l.name}": ${l.qs.length}/${CFG.PER_LEVEL} questions...`);
+        const {questions} = await call({action: 'questions', lecture: draft.name, topic: l.name, scope: l.summary,
+          count: Math.min(CFG.BATCH, CFG.PER_LEVEL - l.qs.length), avoid: l.qs.slice(-12).map(q => q.prompt),
+          text: deck(draft.slides, l.from, l.to, 12000)});
+        l.qs.push(...clean(questions, l)); saveDraft();
+      }
+      if (!l.qs.length) throw new Error(`No usable questions came back for "${l.name}".`);
+    }
+    draft.stage = 'review'; saveDraft(); renderReview();
+  } catch (e) {
+    renderOutline(); say('Stopped: ' + e.message + ' Your progress is saved. Press "Continue generating" to carry on.');
   }
 }
-
+ 
+// Step 4: the teacher checks every question, then publishes the lecture.
+function renderReview() {
+  $('#work').innerHTML = `<b>Review: ${esc(draft.name)}</b><p class="mute">Open a question to check the answer. Remove anything wrong or unclear, then publish.</p>` +
+    draft.levels.map((l, li) => `<h4>${li + 1}. ${esc(l.name)} (${l.qs.length} questions)</h4>` + l.qs.map((q, qi) => `<div class="rv"><button data-l="${li}" data-q="${qi}">Remove</button>
+      <details><summary>[${q.type}, ${['', 'easy', 'medium', 'hard'][q.d]}] ${esc(q.prompt)}</summary>${q.code ? `<pre>${esc(q.code)}</pre>` : ''}
+      ${q.type === 'mcq' ? q.options.map((o, i) => `<div>${i === q.answer ? '✅' : '▫️'} ${esc(o)}</div>`).join('') : `<div>✅ ${q.accept.map(esc).join(' / ')}</div>`}
+      <div class="mute">${esc(q.why)}</div></details></div>`).join('')).join('') +
+    `<div class="row"><button class="p" id="pub">Publish lecture</button><button id="bk">Back to outline</button><button id="disc">Discard draft</button></div><p id="msg" class="mute"></p>`;
+  $('#work').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { draft.levels[+b.dataset.l].qs.splice(+b.dataset.q, 1); saveDraft(); renderReview(); });
+  $('#bk').onclick = () => { draft.stage = 'outline'; saveDraft(); renderOutline(); };
+  $('#disc').onclick = () => { dropDraft(); work(); };
+  $('#pub').onclick = () => {
+    const empty = draft.levels.find(l => !l.qs.length);
+    if (empty) return say(`"${empty.name}" has no questions. Go back to the outline to generate more.`);
+    const lec = {id: draft.id, name: draft.name, levels: draft.levels.map(({id, name, summary, qs}) => ({id, name, summary, qs}))};
+    st.course = {lectures: [...realLectures(), lec]}; course = st.course; dropDraft(); save(); teacher();
+  };
+}
+ 
 /* ============ start ============ */
 (async () => {
-  // Order: course published in this browser > course.json deployed next to this file > built-in demo.
-  course = st.course || await fetch('course.json').then(r => r.ok ? r.json() : null).catch(() => null) || demo();
+  course = await loadCourse(); draft = loadDraft();
   $('#tbtn').onclick = teacher;
   map();
 })();
 </script>
 </body>
 </html>
+ 
