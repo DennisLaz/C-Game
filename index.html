@@ -69,7 +69,7 @@ const CFG = {
   RETRIES: 3,                  // attempts per AI request
   LANG: 'English',             // language requested from the AI
   SUPABASE_URL: 'https://gfpjampohdicxzotwyom.supabase.co/rest/v1/',            
-  SUPABASE_KEY: 'sb_publishable_RR6SyFCiCXVOodnRCfEV6Q_ripXbC1b',  
+  SUPABASE_KEY: 'sb_publishable_RR6SyFCiCXVOodnRCfEV6Q_ripXbC1b',
   API: '/.netlify/functions/generate',
   KEY: 'cquest.v1',
   DRAFT: 'cquest.draft'
@@ -125,7 +125,7 @@ const demoLecture = () => ({id: 'demo', name: 'Demo: C basics', levels: TOPICS.m
 // course = { lectures: [ { id, name, levels: [ { id, name, summary, qs: [question] } ] } ] }
 function fresh() { return {p: {}, xp: 0, streak: 0, last: '', course: null, code: newCode(), queue: []}; }
 function load() { let s; try { s = JSON.parse(localStorage.getItem(CFG.KEY)); } catch {} s = s || fresh(); s.code = s.code || newCode(); s.queue = s.queue || []; return s; }
-let st = load(), course = null, draft = null;
+let st = load(), course = null, draft = null, target = null; // target = id of an existing lecture that slides are being added to
 const db = CFG.SUPABASE_URL && window.supabase ? supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY) : null;
 const save = () => { try { localStorage.setItem(CFG.KEY, JSON.stringify(st)); } catch {} };
 const loadDraft = () => { try { return JSON.parse(localStorage.getItem(CFG.DRAFT)); } catch { return null; } };
@@ -217,12 +217,12 @@ window.addEventListener('online', flush);
 function map() {
   hud();
   app.innerHTML = `<p class="mute">Each lecture has its own levels. Master a level to unlock the next one in that lecture. Harder questions raise your rating faster; easy ones barely move it once you are past them.</p>` +
-    course.lectures.map((lec, li) => `<h3>${esc(lec.name)}</h3>` + lec.levels.map((t, i) => {
+    course.lectures.map((lec, li) => `<h3>${esc(lec.name)}</h3>` + (lec.levels.length ? lec.levels.map((t, i) => {
       const u = unlocked(lec, i), p = P(t.id), m = Math.round(mastery(t.id) * 100);
       return `<div class="card lvl ${u ? '' : 'locked'}" data-l="${li}" data-i="${i}"><div class="num">${u ? i + 1 : '🔒'}</div><div class="grow"><b>${esc(t.name)}</b> ${mastered(t.id) ? '✅' : ''}
         <div class="mute">${u ? `${m}% mastery · ${p.n} answered · ${p.n ? Math.round(100 * p.c / p.n) : 0}% correct` : `Master "${esc(lec.levels[i - 1].name)}" to unlock`}</div>
         <div class="bar"><i style="width:${m}%"></i></div></div></div>`;
-    }).join('')).join('');
+    }).join('') : '<p class="mute">No levels yet.</p>')).join('');
   app.querySelectorAll('.lvl').forEach(e => e.onclick = () => {
     const lec = course.lectures[+e.dataset.l], i = +e.dataset.i;
     if (unlocked(lec, i)) quiz(lec, lec.levels[i]);
@@ -312,7 +312,7 @@ function clean(qs, lvl) {
     return null;
   }).filter(q => q && q.prompt && !lvl.qs.some(x => x.prompt === q.prompt)).map(q => ({id: `${lvl.id}g${++lvl.nq}`, ...q}));
 }
-const newLevel = (name, summary, from, to) => ({id: `${draft.id}.${++draft.nl}`, name, summary, from, to, qs: [], nq: 0});
+const newLevel = (name, summary, from, to) => ({id: `${draft.id}.${Math.random().toString(36).slice(2, 8)}`, name, summary, from, to, qs: [], nq: 0});
 // Use the AI's slide ranges if they are valid; otherwise split the slides evenly.
 function fixLevels(topics, N) {
   const L = (topics || []).slice(0, 5).map(t => newLevel(t.name, t.summary || '', t.from, t.to));
@@ -392,8 +392,12 @@ function profile() {
  
 function lecList() {
   const L = realLectures();
-  $('#lecs').innerHTML = L.length ? L.map(l => `<div class="rv"><span class="grow"><b>${esc(l.name)}</b> <span class="mute">${l.levels.length} levels, ${l.levels.reduce((n, x) => n + x.qs.length, 0)} questions</span></span><button data-d="${esc(l.id)}">Delete</button></div>`).join('')
+  $('#lecs').innerHTML = L.length ? L.map(l => `<div class="rv"><span class="grow"><b>${esc(l.name)}</b> <span class="mute">${l.levels.length} levels, ${l.levels.reduce((n, x) => n + x.qs.length, 0)} questions</span></span><button data-a="${esc(l.id)}">Add slides</button><button data-d="${esc(l.id)}">Delete</button></div>`).join('')
     : `<p class="mute">No lectures yet, so students see the built-in demo.</p>`;
+  $('#lecs').querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+    if (draft) return alert('Finish or discard the draft in progress first.');
+    target = b.dataset.a; work();
+  });
   $('#lecs').querySelectorAll('[data-d]').forEach(b => b.onclick = async () => {
     if (!confirm('Delete this lecture? Students lose its levels.')) return;
     if (db) {
@@ -407,16 +411,48 @@ function lecList() {
   });
 }
  
+// Save one lecture (create or update) to the database, or to the local course when there is no database.
+async function saveLecture(lec) {
+  if (db) {
+    const {error} = await db.from('lectures').upsert({id: lec.id, name: lec.name, data: {levels: lec.levels}});
+    if (error) return error.message;
+    course = await loadCourse();
+  } else {
+    const L = realLectures(), i = L.findIndex(x => x.id === lec.id);
+    if (i >= 0) L[i] = lec; else L.push(lec);
+    st.course = {lectures: L}; course = st.course; save();
+  }
+  return null;
+}
+ 
+// A lecture with no levels yet; slides can be added to it later with its "Add slides" button.
+async function createBlank() {
+  const name = $('#ln').value.trim();
+  if (!name) return say('Give the lecture a name.');
+  const err = await saveLecture({id: 'l' + Date.now().toString(36), name, levels: []});
+  if (err) return say('Could not create the lecture: ' + err);
+  teacher();
+}
+ 
 function work() {
   if (draft) return draft.stage === 'review' ? renderReview() : renderOutline();
-  $('#work').innerHTML = `<b>Add lecture</b><br><br><input type="text" id="ln" placeholder="Lecture name, e.g. Loops"><br><br>
-    <input type="file" id="pdf" accept="application/pdf"><div class="row"><button class="p" id="go">Analyse slides</button></div><p id="msg" class="mute"></p>`;
+  const base = target && realLectures().find(l => l.id === target);
+  if (target && !base) target = null;
+  $('#work').innerHTML = `<b>${base ? `Add slides to "${esc(base.name)}"` : 'Add lecture'}</b><br><br>
+    ${base ? '' : '<input type="text" id="ln" placeholder="Lecture name, e.g. Loops"><br><br>'}
+    <input type="file" id="pdf" accept="application/pdf">
+    <div class="row"><button class="p" id="go">Analyse slides</button>${base ? '<button id="cancel">Cancel</button>' : '<button id="blank">Create blank lecture (no slides yet)</button>'}</div>
+    <p id="msg" class="mute"></p>`;
   $('#go').onclick = startLecture;
+  if ($('#blank')) $('#blank').onclick = createBlank;
+  if ($('#cancel')) $('#cancel').onclick = () => { target = null; work(); };
 }
  
 // Step 1: read the slides in the browser and ask the AI for a proposed outline (one small request).
 async function startLecture() {
-  const name = $('#ln').value.trim(), f = $('#pdf').files[0];
+  const base = target && realLectures().find(l => l.id === target);
+  if (target && !base) { target = null; return work(); }
+  const name = base ? base.name : $('#ln').value.trim(), f = $('#pdf').files[0];
   if (!name) return say('Give the lecture a name.');
   if (!f) return say('Choose a PDF first.');
   $('#go').disabled = true;
@@ -427,7 +463,7 @@ async function startLecture() {
     const n = slides.length, per = clamp(Math.floor(15000 / n), 120, 400);
     const {topics} = await call({action: 'outline', lecture: name, total: n,
       text: slides.map((t, i) => `[Slide ${i + 1}] ${t.slice(0, per)}`).join('\n').slice(0, 16000)});
-    draft = {id: 'l' + Date.now().toString(36), name, slides, nl: 0, levels: [], stage: 'outline'};
+    draft = {id: base ? base.id : 'l' + Date.now().toString(36), name, existing: !!base, slides, levels: [], stage: 'outline'}; target = null;
     draft.levels = fixLevels(topics, n);
     saveDraft(); renderOutline();
   } catch (e) { say('Error: ' + e.message); $('#go').disabled = false; }
@@ -494,12 +530,10 @@ function renderReview() {
   $('#pub').onclick = async () => {
     const empty = draft.levels.find(l => !l.qs.length);
     if (empty) return say(`"${empty.name}" has no questions. Go back to the outline to generate more.`);
-    const lec = {id: draft.id, name: draft.name, levels: draft.levels.map(({id, name, summary, qs}) => ({id, name, summary, qs}))};
-    if (db) {
-      const {error} = await db.from('lectures').upsert({id: lec.id, name: lec.name, data: {levels: lec.levels}});
-      if (error) return say('Could not publish: ' + error.message);
-      course = await loadCourse();
-    } else { st.course = {lectures: [...realLectures(), lec]}; course = st.course; save(); }
+    const added = draft.levels.map(({id, name, summary, qs}) => ({id, name, summary, qs}));
+    const ex = draft.existing ? realLectures().find(l => l.id === draft.id) : null;
+    const err = await saveLecture({id: draft.id, name: draft.name, levels: [...(ex ? ex.levels : []), ...added]});
+    if (err) return say('Could not publish: ' + err);
     dropDraft(); teacher();
   };
 }
