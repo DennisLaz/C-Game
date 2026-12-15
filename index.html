@@ -327,21 +327,29 @@ function fixLevels(topics, N) {
 async function teacher() {
   if (db) { const {data} = await db.auth.getSession(); if (!data.session) return loginView(); }
   app.innerHTML = `<div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem">
       <b>Teacher tools</b>
-      <div class="row" style="margin:0">${db ? '<button id="out">Sign out</button>' : ''}<button id="back">Back to game</button></div>
+      <div class="row" style="margin:0">
+        <button id="rst">Reset all progress</button>
+        ${db ? '<button id="out">Sign out</button>' : ''}
+        <button id="back">Back to game</button>
+      </div>
     </div>
-    <p class="mute">Manage existing lectures below, or create a new lecture in the card underneath.</p>
     <div id="lecs"></div>
     ${db ? '' : '<input type="password" id="pass" placeholder="Teacher passcode (if one is set on the server)" style="margin-top:.5rem">'}
     <hr style="border:0;border-top:1px solid var(--line);margin:1rem 0">
-    <div class="mute"><b>Research data &amp; testing</b></div>
-    <div class="row">${db ? '<button id="ans">Download answers (CSV)</button>' : '<button id="loc">Discard local changes</button>'}<button id="exp">Download course.json</button><button id="rst">Start as a new student (reset all)</button></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
+      <span class="mute"><b>Thesis data &amp; backup</b></span>
+      <div class="row" style="margin:0">
+        ${db ? '<button id="ans">Download answers (CSV)</button>' : '<button id="loc">Discard local changes</button>'}
+        <button id="exp">Download course.json</button>
+      </div>
+    </div>
   </div>
   <div class="card" id="work"></div>`;
   $('#back').onclick = () => { target = null; map(); };
   $('#rst').onclick = () => {
-    if (!confirm('Start as a new student? This clears your local progress across ALL lectures and assigns a fresh participant code (earlier data stays in the database).')) return;
+    if (!confirm('Start as a new student? This resets your local progress across ALL lectures and assigns a fresh participant code (earlier data stays in the database).')) return;
     st.p = {}; st.xp = 0; st.streak = 0; st.last = ''; st.code = newCode(); save(); map();
   };
   if ($('#loc')) $('#loc').onclick = async () => { st.course = null; save(); course = await loadCourse(); teacher(); };
@@ -352,6 +360,39 @@ async function teacher() {
     dl('course.json', JSON.stringify({lectures: realLectures()}, null, 1), 'application/json');
   };
   lecList(); work();
+}
+
+function lecList() {
+  const L = realLectures();
+  $('#lecs').innerHTML = L.length ? L.map(l => `<div style="border:1px solid var(--line);border-radius:8px;padding:.65rem .85rem;margin:.5rem 0;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;background:var(--bg)">
+    <span class="grow"><b>${esc(l.name)}</b> <span class="mute">· ${l.levels.length} levels, ${l.levels.reduce((n, x) => n + x.qs.length, 0)} questions</span></span>
+    <button data-a="${esc(l.id)}">Add slides</button>
+    <button data-r="${esc(l.id)}">Reset progress</button>
+    <button data-d="${esc(l.id)}">Delete</button>
+  </div>`).join('')
+    : `<p class="mute">No lectures yet, so students see the built-in demo.</p>`;
+  $('#lecs').querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+    if (draft) return alert('Finish or discard the draft in progress first.');
+    target = b.dataset.a; work(); $('#work').scrollIntoView({behavior: 'smooth'});
+  });
+  $('#lecs').querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+    const lec = realLectures().find(l => l.id === b.dataset.r);
+    if (!lec || !confirm(`Reset your local test progress for "${lec.name}" only?`)) return;
+    lec.levels.forEach(lvl => delete st.p[lvl.id]);
+    save(); alert(`Progress reset for "${lec.name}".`);
+  });
+  $('#lecs').querySelectorAll('[data-d]').forEach(b => b.onclick = async () => {
+    if (!confirm('Delete this lecture? Students lose its levels.')) return;
+    if (db) {
+      const {error} = await db.from('lectures').delete().eq('id', b.dataset.d);
+      if (error) return alert('Could not delete: ' + error.message);
+    } else {
+      const left = realLectures().filter(l => l.id !== b.dataset.d);
+      st.course = left.length ? {lectures: left} : null; save();
+    }
+    if (target === b.dataset.d) target = null;
+    course = await loadCourse(); lecList(); work();
+  });
 }
  
 function loginView() {
@@ -397,38 +438,7 @@ function profile() {
   };
 }
  
-function lecList() {
-  const L = realLectures();
-  $('#lecs').innerHTML = L.length ? L.map(l => `<div class="rv" style="align-items:center">
-    <span class="grow"><b>${esc(l.name)}</b> <span class="mute">${l.levels.length} levels, ${l.levels.reduce((n, x) => n + x.qs.length, 0)} questions</span></span>
-    <button data-a="${esc(l.id)}">Add slides</button>
-    <button data-r="${esc(l.id)}">Reset progress</button>
-    <button data-d="${esc(l.id)}">Delete</button>
-  </div>`).join('')
-    : `<p class="mute">No lectures yet, so students see the built-in demo.</p>`;
-  $('#lecs').querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
-    if (draft) return alert('Finish or discard the draft in progress first.');
-    target = b.dataset.a; work(); $('#work').scrollIntoView({behavior: 'smooth'});
-  });
-  $('#lecs').querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
-    const lec = realLectures().find(l => l.id === b.dataset.r);
-    if (!lec || !confirm(`Reset your local test progress for "${lec.name}" only?`)) return;
-    lec.levels.forEach(lvl => delete st.p[lvl.id]);
-    save(); alert(`Progress reset for "${lec.name}".`);
-  });
-  $('#lecs').querySelectorAll('[data-d]').forEach(b => b.onclick = async () => {
-    if (!confirm('Delete this lecture? Students lose its levels.')) return;
-    if (db) {
-      const {error} = await db.from('lectures').delete().eq('id', b.dataset.d);
-      if (error) return alert('Could not delete: ' + error.message);
-    } else {
-      const left = realLectures().filter(l => l.id !== b.dataset.d);
-      st.course = left.length ? {lectures: left} : null; save();
-    }
-    if (target === b.dataset.d) target = null;
-    course = await loadCourse(); lecList(); work();
-  });
-}
+
  
 // Save one lecture (create or update) to the database, or to the local course when there is no database.
 async function saveLecture(lec) {
