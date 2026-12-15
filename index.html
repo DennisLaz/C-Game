@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>C Quest</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.min.js"></script>
 <style>
 /* All visual choices live in these variables, restyle here later. */
 :root{--bg:#f6f5f1;--card:#fff;--ink:#1c1c1a;--mute:#6b6a64;--line:#e0ded6;--acc:#4f46e5;--ok:#2f7d32;--bad:#c62828;--lock:#b9b7ae;--r:12px}
@@ -49,7 +50,7 @@ summary{cursor:pointer}
   <header>
     <h1>C Quest</h1>
     <div class="stats" id="stats"></div>
-    <button id="tbtn">Teacher</button>
+    <div class="row" style="margin:0"><button id="cbtn" hidden>My code</button><button id="tbtn">Teacher</button></div>
   </header>
   <div id="app"></div>
 </main>
@@ -58,15 +59,17 @@ summary{cursor:pointer}
 /* ============ CONFIG: tune the adaptive model and generation here ============ */
 const CFG = {
   START: 1000,                 // starting rating for every level
-  K: 32,                       // how fast ratings move
+  K: 64,                       // how fast ratings move (high on purpose: a level only has a few questions)
   DR: {1: 900, 2: 1100, 3: 1300}, // difficulty -> question rating (easy / medium / hard)
-  MASTER: 1150,                // rating needed to master a level
-  MIN_N: 5,                    // minimum answers in a level before it can count as mastered
+  MASTER: 1100,                // rating needed to master a level (= comfortable with medium questions)
+  MIN_N: 6,                    // minimum answers in a level before it can count as mastered
   XP: {1: 10, 2: 20, 3: 30},   // XP for a correct answer by difficulty
   PER_LEVEL: 8,                // questions to generate per level
   BATCH: 4,                    // questions per AI request (keep small to stay under the time limit)
   RETRIES: 3,                  // attempts per AI request
   LANG: 'English',             // language requested from the AI
+  SUPABASE_URL: '',            // paste your Supabase project URL (leave empty to run without a database)
+  SUPABASE_KEY: '',            // paste the public "anon" key (never the service_role key)
   API: '/.netlify/functions/generate',
   KEY: 'cquest.v1',
   DRAFT: 'cquest.draft'
@@ -79,6 +82,11 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const day = off => { const d = new Date(); d.setDate(d.getDate() + off); return d.toLocaleDateString('en-CA'); };
 const say = s => { const e = $('#msg'); if (e) e.textContent = s; };
+const dl = (name, text, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click(); };
+// Pseudonymous participant code: 12 random characters, no personal data.
+const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => ALPHA[b % ALPHA.length]).join('');
+const fmt = c => c.replace(/(.{4})(?=.)/g, '$1-');
  
 /* ============ demo lecture (shown only while no real lecture exists) ============ */
 // m = multiple choice [type, difficulty, prompt, code, options, answerIndex, explanation]
@@ -115,9 +123,10 @@ const demoLecture = () => ({id: 'demo', name: 'Demo: C basics', levels: TOPICS.m
  
 /* ============ state ============ */
 // course = { lectures: [ { id, name, levels: [ { id, name, summary, qs: [question] } ] } ] }
-function fresh() { return {p: {}, xp: 0, streak: 0, last: '', course: null}; }
-function load() { try { return JSON.parse(localStorage.getItem(CFG.KEY)) || fresh(); } catch { return fresh(); } }
+function fresh() { return {p: {}, xp: 0, streak: 0, last: '', course: null, code: newCode(), queue: []}; }
+function load() { let s; try { s = JSON.parse(localStorage.getItem(CFG.KEY)); } catch {} s = s || fresh(); s.code = s.code || newCode(); s.queue = s.queue || []; return s; }
 let st = load(), course = null, draft = null;
+const db = CFG.SUPABASE_URL && window.supabase ? supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY) : null;
 const save = () => { try { localStorage.setItem(CFG.KEY, JSON.stringify(st)); } catch {} };
 const loadDraft = () => { try { return JSON.parse(localStorage.getItem(CFG.DRAFT)); } catch { return null; } };
 const saveDraft = () => { try { localStorage.setItem(CFG.DRAFT, JSON.stringify(draft)); } catch { say('Could not save the draft (browser storage full?).'); } };
@@ -130,13 +139,20 @@ function normalize(c) {
   return {lectures: c.lectures || []};
 }
 async function loadCourse() {
+  if (db) {
+    try {
+      const {data, error} = await Promise.race([db.from('lectures').select('id,name,data').order('created_at'), sleep(5000).then(() => { throw new Error('timeout'); })]);
+      if (error) throw error;
+      return data.length ? {lectures: data.map(r => ({id: r.id, name: r.name, levels: r.data.levels}))} : {lectures: [demoLecture()]};
+    } catch (e) { console.warn('Database unavailable, using the local course:', e.message || e); }
+  }
   const c = normalize(st.course || await fetch('course.json').then(r => r.ok ? r.json() : null).catch(() => null));
   return c.lectures.length ? c : {lectures: [demoLecture()]};
 }
 const realLectures = () => course.lectures.filter(l => l.id !== 'demo');
  
 const P = id => st.p[id] || (st.p[id] = {r: CFG.START, n: 0, c: 0, seen: {}});
-const mastery = id => clamp((P(id).r - 800) / (CFG.MASTER - 800), 0, 1);
+const mastery = id => clamp((P(id).r - CFG.START) / (CFG.MASTER - CFG.START), 0, 1); // 0% for a new student, 100% = mastered
 const mastered = id => P(id).n >= CFG.MIN_N && P(id).r >= CFG.MASTER;
 // Levels unlock in order WITHIN a lecture. Lectures are independent: all are open from the start.
 const unlocked = (lec, i) => i === 0 || mastered(lec.levels[i - 1].id);
@@ -147,8 +163,9 @@ const hud = () => $('#stats').innerHTML = `<span>🔥 ${liveStreak()}</span><spa
 // Pick the question whose difficulty is closest to just above the student's rating,
 // preferring questions seen least often.
 function pick(t, lastId) {
-  const p = P(t.id), pool = t.qs.length > 1 ? t.qs.filter(q => q.id !== lastId) : t.qs;
-  return pool.map(q => ({q, s: (p.seen[q.id] || 0) * 1000 + Math.abs(CFG.DR[q.d] - (p.r + 50)) + Math.random() * 30}))
+  const p = P(t.id), pool = t.qs.length > 1 ? t.qs.filter(q => q.id !== lastId) : t.qs,
+    target = p.n ? p.r + 50 : CFG.DR[1]; // a brand-new student starts with an easy question
+  return pool.map(q => ({q, s: (p.seen[q.id] || 0) * 1000 + Math.abs(CFG.DR[q.d] - target) + Math.random() * 30}))
              .sort((a, b) => a.s - b.s)[0].q;
 }
 const norm = s => String(s).toLowerCase().replace(/\s+/g, '');
@@ -156,7 +173,7 @@ const grade = (q, v) => q.type === 'mcq' ? v === q.answer : q.accept.some(a => n
  
 // Elo update: rating of THIS level moves against the question's difficulty rating.
 // Easy questions give almost nothing once the rating is above them, so grinding doesn't work.
-function record(t, q, ok) {
+function record(t, q, ok, ms) {
   const p = P(t.id), D = CFG.DR[q.d], old = p.r;
   const E = 1 / (1 + 10 ** ((D - p.r) / 400));
   p.r += CFG.K * ((ok ? 1 : 0) - E);
@@ -165,8 +182,36 @@ function record(t, q, ok) {
   if (ok) st.xp += CFG.XP[q.d];
   if (st.last !== day(0)) { st.streak = st.last === day(-1) ? st.streak + 1 : 1; st.last = day(0); }
   save();
+  if (db) st.queue.push({p_code: st.code, p_level: t.id, p_question: q.id, p_correct: ok, p_diff: q.d, p_ms: Math.round(ms),
+    p_before: old, p_after: p.r, p_n: p.n, p_c: p.c, p_seen: p.seen, p_xp: st.xp, p_streak: st.streak, p_last: st.last});
+  save(); flush();
   return Math.round(p.r - old);
 }
+ 
+/* ============ database sync (local-first: the app works offline and catches up later) ============ */
+let flushing = false;
+async function flush() {
+  if (!db || flushing || !st.queue.length) return;
+  flushing = true;
+  try {
+    while (st.queue.length) {
+      const {error} = await db.rpc('record_answer', st.queue[0]);
+      if (error) throw error;
+      st.queue.shift(); save();
+    }
+  } catch (e) { console.warn('Sync paused, will retry:', e.message || e); }
+  flushing = false;
+}
+function applyRemote(d) { st.p = d.p || {}; st.xp = d.xp || 0; st.streak = d.streak || 0; st.last = d.last || ''; save(); }
+async function syncDown() {
+  if (!db || st.queue.length) return; // unsent answers are newer than the server
+  try {
+    const {data, error} = await db.rpc('load_student', {p_code: st.code});
+    if (error) throw error;
+    if (data) applyRemote(data); else await db.rpc('register_student', {p_code: st.code});
+  } catch (e) { console.warn('Could not load progress:', e.message || e); }
+}
+window.addEventListener('online', flush);
  
 /* ============ student views ============ */
 function map() {
@@ -175,7 +220,7 @@ function map() {
     course.lectures.map((lec, li) => `<h3>${esc(lec.name)}</h3>` + lec.levels.map((t, i) => {
       const u = unlocked(lec, i), p = P(t.id), m = Math.round(mastery(t.id) * 100);
       return `<div class="card lvl ${u ? '' : 'locked'}" data-l="${li}" data-i="${i}"><div class="num">${u ? i + 1 : '🔒'}</div><div class="grow"><b>${esc(t.name)}</b> ${mastered(t.id) ? '✅' : ''}
-        <div class="mute">${u ? `Rating ${Math.round(p.r)} · ${p.n} answered · ${p.n ? Math.round(100 * p.c / p.n) : 0}% correct` : `Master "${esc(lec.levels[i - 1].name)}" to unlock`}</div>
+        <div class="mute">${u ? `${m}% mastery · ${p.n} answered · ${p.n ? Math.round(100 * p.c / p.n) : 0}% correct` : `Master "${esc(lec.levels[i - 1].name)}" to unlock`}</div>
         <div class="bar"><i style="width:${m}%"></i></div></div></div>`;
     }).join('')).join('');
   app.querySelectorAll('.lvl').forEach(e => e.onclick = () => {
@@ -194,10 +239,11 @@ function quiz(lec, t, last) {
     : `<input type="text" id="gap" placeholder="Type your answer" autocomplete="off"><div class="row"><button class="p" id="sub">Check</button></div>`;
   app.innerHTML = h + `<div id="fb"></div><div class="row"><button id="back">Back to levels</button></div></div>`;
   $('#back').onclick = map;
+  const t0 = Date.now();
   let fin = false;
   const done = v => {
     if (fin) return; fin = true;
-    const was = mastered(t.id), ok = grade(q, v), dr = record(t, q, ok), now = mastered(t.id);
+    const was = mastered(t.id), ok = grade(q, v), dr = record(t, q, ok, Date.now() - t0), now = mastered(t.id);
     if (q.type === 'mcq') app.querySelectorAll('.opt').forEach((b, i) => { b.disabled = true; if (i === q.answer) b.classList.add('ok'); else if (i === v) b.classList.add('bad'); });
     else { $('#gap').disabled = true; $('#sub').disabled = true; }
     const nxt = lec.levels[lec.levels.indexOf(t) + 1];
@@ -212,7 +258,8 @@ function quiz(lec, t, last) {
  
 /* ============ teacher: server calls (with retry) ============ */
 async function api(b) {
-  const r = await fetch(CFG.API, {method: 'POST', headers: {'Content-Type': 'application/json'},
+  const token = db ? ((await db.auth.getSession()).data.session || {}).access_token : '';
+  const r = await fetch(CFG.API, {method: 'POST', headers: {'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {})},
     body: JSON.stringify({...b, lang: CFG.LANG, pass: ($('#pass') || {}).value || ''})});
   const j = await r.json().catch(() => ({error: 'Bad response from the server (is the function deployed?)'}));
   if (!r.ok) { const e = new Error(j.error || 'HTTP ' + r.status); e.status = r.status; throw e; }
@@ -277,23 +324,70 @@ function fixLevels(topics, N) {
 }
  
 /* ============ teacher: views ============ */
-function teacher() {
+async function teacher() {
+  if (db) { const {data} = await db.auth.getSession(); if (!data.session) return loginView(); }
   app.innerHTML = `<div class="card"><b>Teacher tools</b>
     <p class="mute">Add a lecture: upload its slides, review the proposed levels, then generate and review the questions.</p>
     <div id="lecs"></div>
-    <input type="password" id="pass" placeholder="Teacher passcode (if one is set on the server)" style="margin-top:.5rem">
-    <div class="row"><button id="exp">Download course.json</button><button id="loc">Discard local changes</button><button id="rst">Reset my progress</button><button id="back">Back to game</button></div></div>
+    ${db ? '' : '<input type="password" id="pass" placeholder="Teacher passcode (if one is set on the server)" style="margin-top:.5rem">'}
+    <div class="row"><button id="exp">Download course.json</button>${db ? '<button id="ans">Download answers (CSV)</button>' : '<button id="loc">Discard local changes</button>'}<button id="rst">Start as a new student</button>${db ? '<button id="out">Sign out</button>' : ''}<button id="back">Back to game</button></div></div>
     <div class="card" id="work"></div>`;
   $('#back').onclick = map;
-  $('#rst').onclick = () => { st.p = {}; st.xp = 0; st.streak = 0; st.last = ''; save(); map(); };
-  $('#loc').onclick = async () => { st.course = null; save(); course = await loadCourse(); teacher(); };
+  $('#rst').onclick = () => {
+    if (!confirm('Start as a new student? This browser gets a fresh code and empty progress (earlier data stays in the database).')) return;
+    st.p = {}; st.xp = 0; st.streak = 0; st.last = ''; st.code = newCode(); save(); map();
+  };
+  if ($('#loc')) $('#loc').onclick = async () => { st.course = null; save(); course = await loadCourse(); teacher(); };
+  if ($('#ans')) $('#ans').onclick = exportAnswers;
+  if ($('#out')) $('#out').onclick = async () => { await db.auth.signOut(); map(); };
   $('#exp').onclick = () => {
     if (!realLectures().length) return alert('Nothing to export yet: add a lecture first.');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({lectures: realLectures()}, null, 1)], {type: 'application/json'}));
-    a.download = 'course.json'; a.click();
+    dl('course.json', JSON.stringify({lectures: realLectures()}, null, 1), 'application/json');
   };
   lecList(); work();
+}
+ 
+function loginView() {
+  app.innerHTML = `<div class="card"><b>Teacher sign-in</b><br><br><input type="text" id="em" placeholder="Email" autocomplete="username"><br><br>
+    <input type="password" id="pw" placeholder="Password" autocomplete="current-password">
+    <div class="row"><button class="p" id="si">Sign in</button><button id="back">Back to game</button></div><p id="msg" class="mute"></p></div>`;
+  $('#back').onclick = map;
+  const go = async () => {
+    const {error} = await db.auth.signInWithPassword({email: $('#em').value.trim(), password: $('#pw').value});
+    if (error) return say(error.message);
+    teacher();
+  };
+  $('#si').onclick = go; $('#pw').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+ 
+// All recorded answers as a CSV file (the raw data for the evaluation).
+async function exportAnswers() {
+  const rows = [];
+  for (let from = 0; ; from += 1000) {
+    const {data, error} = await db.from('answers').select('*').order('id').range(from, from + 999);
+    if (error) return alert('Export failed: ' + error.message);
+    rows.push(...data); if (data.length < 1000) break;
+  }
+  if (!rows.length) return alert('No answers recorded yet.');
+  const cols = Object.keys(rows[0]);
+  dl('answers.csv', [cols.join(','), ...rows.map(r => cols.map(c => JSON.stringify(r[c] ?? '')).join(','))].join('\n'), 'text/csv');
+}
+ 
+// Student: show the participant code, or continue as an existing participant.
+function profile() {
+  app.innerHTML = `<div class="card"><b>Your participant code</b><p style="font-size:1.4rem;letter-spacing:.08em;font-weight:700">${fmt(st.code)}</p>
+    <p class="mute">Write it down. It lets you continue on another device or after clearing your browser. It contains no personal information.</p>
+    <b>Continue as an existing participant</b><br><br><input type="text" id="oc" placeholder="XXXX-XXXX-XXXX" autocomplete="off">
+    <div class="row"><button class="p" id="uc">Load progress</button><button id="back">Back</button></div><p id="msg" class="mute"></p></div>`;
+  $('#back').onclick = map;
+  $('#uc').onclick = async () => {
+    const code = $('#oc').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 12) return say('A code has 12 letters and digits.');
+    const {data, error} = await db.rpc('load_student', {p_code: code});
+    if (error) return say('Could not reach the database: ' + error.message);
+    if (!data) return say('Code not found.');
+    st.code = code; applyRemote(data); map();
+  };
 }
  
 function lecList() {
@@ -302,8 +396,13 @@ function lecList() {
     : `<p class="mute">No lectures yet, so students see the built-in demo.</p>`;
   $('#lecs').querySelectorAll('[data-d]').forEach(b => b.onclick = async () => {
     if (!confirm('Delete this lecture? Students lose its levels.')) return;
-    const left = realLectures().filter(l => l.id !== b.dataset.d);
-    st.course = left.length ? {lectures: left} : null; save();
+    if (db) {
+      const {error} = await db.from('lectures').delete().eq('id', b.dataset.d);
+      if (error) return alert('Could not delete: ' + error.message);
+    } else {
+      const left = realLectures().filter(l => l.id !== b.dataset.d);
+      st.course = left.length ? {lectures: left} : null; save();
+    }
     course = await loadCourse(); lecList();
   });
 }
@@ -392,11 +491,16 @@ function renderReview() {
   $('#work').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { draft.levels[+b.dataset.l].qs.splice(+b.dataset.q, 1); saveDraft(); renderReview(); });
   $('#bk').onclick = () => { draft.stage = 'outline'; saveDraft(); renderOutline(); };
   $('#disc').onclick = () => { dropDraft(); work(); };
-  $('#pub').onclick = () => {
+  $('#pub').onclick = async () => {
     const empty = draft.levels.find(l => !l.qs.length);
     if (empty) return say(`"${empty.name}" has no questions. Go back to the outline to generate more.`);
     const lec = {id: draft.id, name: draft.name, levels: draft.levels.map(({id, name, summary, qs}) => ({id, name, summary, qs}))};
-    st.course = {lectures: [...realLectures(), lec]}; course = st.course; dropDraft(); save(); teacher();
+    if (db) {
+      const {error} = await db.from('lectures').upsert({id: lec.id, name: lec.name, data: {levels: lec.levels}});
+      if (error) return say('Could not publish: ' + error.message);
+      course = await loadCourse();
+    } else { st.course = {lectures: [...realLectures(), lec]}; course = st.course; save(); }
+    dropDraft(); teacher();
   };
 }
  
@@ -404,7 +508,10 @@ function renderReview() {
 (async () => {
   course = await loadCourse(); draft = loadDraft();
   $('#tbtn').onclick = teacher;
+  $('#cbtn').onclick = profile; $('#cbtn').hidden = !db;
   map();
+  await flush(); await syncDown();
+  if (app.querySelector('.lvl')) map(); // refresh the level list if progress was loaded
 })();
 </script>
 </body>

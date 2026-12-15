@@ -7,7 +7,9 @@
 //   OPENROUTER_MODEL      (recommended) ONE fixed free, non-reasoning model, e.g. copy an id ending in ":free"
 //                         from openrouter.ai/models. Default openrouter/free picks a random model (slow/unpredictable).
 //   OPENROUTER_FALLBACKS  (optional)  comma-separated model ids to try if the first one is busy
-//   TEACHER_PASS          (optional)  if set, requests must include the same passcode
+//   SUPABASE_URL + SUPABASE_ANON_KEY  (when the database is used) requests must carry a signed-in
+//                         teacher's token; the passcode below is then ignored
+//   TEACHER_PASS          (optional)  without Supabase: requests must include this passcode
 //   TIMEOUT_MS            (optional)  default 8500, just under Netlify's 10 s limit
 //
 // Actions (POST JSON):
@@ -38,15 +40,30 @@ function extractJSON(text) {
   return JSON.parse(text);
 }
  
+// Teacher check: a valid Supabase session token (sign-ups are disabled, so every valid user is the teacher),
+// or the shared passcode when no database is configured.
+async function authorised(event, b) {
+  const url = process.env.SUPABASE_URL, anon = process.env.SUPABASE_ANON_KEY;
+  if (url && anon) {
+    const token = String(event.headers?.authorization || event.headers?.Authorization || '').replace(/^Bearer\s+/i, '');
+    if (!token) return false;
+    try {
+      const r = await fetch(`${url}/auth/v1/user`, { headers: { apikey: anon, Authorization: `Bearer ${token}` } });
+      return r.ok;
+    } catch { return false; }
+  }
+  return !process.env.TEACHER_PASS || b.pass === process.env.TEACHER_PASS;
+}
+ 
 exports.handler = async (event) => {
+  const t0 = Date.now();
   if (event.httpMethod !== 'POST') return reply(405, { error: 'POST only' });
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) return reply(500, { error: 'OPENROUTER_API_KEY is not set on the server' });
  
   let b;
   try { b = JSON.parse(event.body || '{}'); } catch { return reply(400, { error: 'Bad JSON' }); }
-  if (process.env.TEACHER_PASS && b.pass !== process.env.TEACHER_PASS)
-    return reply(401, { error: 'Wrong teacher passcode' });
+  if (!(await authorised(event, b))) return reply(401, { error: 'Not authorised (sign in as the teacher, or wrong passcode).' });
  
   const lang = b.lang || 'English';
   const lecture = b.lecture ? `"${String(b.lecture).slice(0, 80)}"` : 'this lecture';
@@ -92,7 +109,7 @@ ${slides}`;
   const fallbacks = (process.env.OPENROUTER_FALLBACKS || '').split(',').map(s => s.trim()).filter(Boolean);
   const ctrl = new AbortController();
   const limit = parseInt(process.env.TIMEOUT_MS, 10) || 8500;
-  const timer = setTimeout(() => ctrl.abort(), limit);
+  const timer = setTimeout(() => ctrl.abort(), Math.max(1500, limit - (Date.now() - t0))); // the sign-in check counts against the limit
  
   try {
     const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
