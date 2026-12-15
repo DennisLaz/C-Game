@@ -141,7 +141,9 @@ function normalize(c) {
 async function loadCourse() {
   if (db) {
     try {
-      const {data, error} = await Promise.race([db.from('lectures').select('id,name,data').order('created_at'), sleep(5000).then(() => { throw new Error('timeout'); })]);
+      const {data, error} = await Promise.race([
+      db.from('lectures').select('id,name,data,position').order('position').order('created_at'),
+      sleep(5000).then(() => { throw new Error('timeout'); })]);
       if (error) throw error;
       return data.length ? {lectures: data.map(r => ({id: r.id, name: r.name, levels: r.data.levels}))} : {lectures: [demoLecture()]};
     } catch (e) { console.warn('Database unavailable, using the local course:', e.message || e); }
@@ -364,13 +366,56 @@ async function teacher() {
 
 function lecList() {
   const L = realLectures();
-  $('#lecs').innerHTML = L.length ? L.map(l => `<div style="border:1px solid var(--line);border-radius:8px;padding:.65rem .85rem;margin:.5rem 0;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;background:var(--bg)">
+  $('#lecs').innerHTML = L.length ? L.map((l, idx) => `<div class="lec-row" data-idx="${idx}" data-id="${esc(l.id)}" style="border:1px solid var(--line);border-radius:8px;padding:.65rem .85rem;margin:.5rem 0;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;background:var(--bg);transition:border-color .15s">
+    <span class="grip" title="Drag to reorder" style="cursor:grab;color:var(--mute);font-weight:700;user-select:none;padding:0 .25rem;font-size:1.1rem">⋮⋮</span>
     <span class="grow"><b>${esc(l.name)}</b> <span class="mute">· ${l.levels.length} levels, ${l.levels.reduce((n, x) => n + x.qs.length, 0)} questions</span></span>
     <button data-a="${esc(l.id)}">Add slides</button>
     <button data-r="${esc(l.id)}">Reset progress</button>
     <button data-d="${esc(l.id)}">Delete</button>
   </div>`).join('')
     : `<p class="mute">No lectures yet, so students see the built-in demo.</p>`;
+
+  // Drag-and-drop queue reordering via the ⋮⋮ handle
+  let dragFrom = null;
+  $('#lecs').querySelectorAll('.lec-row').forEach(row => {
+    const grip = row.querySelector('.grip');
+    grip.onmousedown = () => { row.draggable = true; };
+    grip.onmouseup = () => { row.draggable = false; };
+    row.ondragstart = e => {
+      dragFrom = +row.dataset.idx;
+      row.style.opacity = '0.5';
+      e.dataTransfer.effectAllowed = 'move';
+    };
+    row.ondragend = () => {
+      row.draggable = false;
+      row.style.opacity = '1';
+      $('#lecs').querySelectorAll('.lec-row').forEach(r => r.style.borderColor = 'var(--line)');
+    };
+    row.ondragover = e => {
+      e.preventDefault();
+      if (dragFrom !== null && +row.dataset.idx !== dragFrom) row.style.borderColor = 'var(--acc)';
+    };
+    row.ondragleave = () => { row.style.borderColor = 'var(--line)'; };
+    row.ondrop = async e => {
+      e.preventDefault();
+      const dragTo = +row.dataset.idx;
+      if (dragFrom === null || dragFrom === dragTo) return;
+      const reordered = [...realLectures()];
+      const [moved] = reordered.splice(dragFrom, 1);
+      reordered.splice(dragTo, 0, moved);
+      reordered.forEach((l, i) => l.position = i);
+      course.lectures = reordered;
+      lecList();
+      if (db) {
+        const results = await Promise.all(reordered.map((l, i) => db.from('lectures').update({position: i}).eq('id', l.id)));
+        const err = results.find(r => r.error)?.error;
+        if (err) alert('Could not save new order: ' + err.message);
+      } else {
+        st.course = {lectures: reordered}; save();
+      }
+    };
+  });
+
   $('#lecs').querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
     if (draft) return alert('Finish or discard the draft in progress first.');
     target = b.dataset.a; work(); $('#work').scrollIntoView({behavior: 'smooth'});
@@ -443,7 +488,8 @@ function profile() {
 // Save one lecture (create or update) to the database, or to the local course when there is no database.
 async function saveLecture(lec) {
   if (db) {
-    const {error} = await db.from('lectures').upsert({id: lec.id, name: lec.name, data: {levels: lec.levels}});
+    const pos = lec.position ?? realLectures().find(x => x.id === lec.id)?.position ?? realLectures().length;
+    const {error} = await db.from('lectures').upsert({id: lec.id, name: lec.name, data: {levels: lec.levels}, position: pos});
     if (error) return error.message;
     course = await loadCourse();
   } else {
