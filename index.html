@@ -43,6 +43,8 @@ input[type=number]{width:5rem}
 .rv .nm{flex:1}
 .rv details{flex:1;min-width:0}
 summary{cursor:pointer}
+select,textarea{font:inherit;padding:.5rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+a.btn{display:inline-block;text-decoration:none;font:inherit;padding:.55rem 1rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 </style>
 </head>
 <body>
@@ -88,70 +90,36 @@ const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => ALPHA[b % ALPHA.length]).join('');
 const fmt = c => c.replace(/(.{4})(?=.)/g, '$1-');
  
-/* ============ demo lecture (shown only while no real lecture exists) ============ */
-// m = multiple choice [type, difficulty, prompt, code, options, answerIndex, explanation]
-// g = fill the gap    [type, difficulty, prompt, code, acceptedAnswers, explanation]
-const TOPICS = ['Variables & I/O', 'Operators', 'Conditionals', 'Loops', 'Functions'];
-const BANK = [
- [['m',1,'Which format specifier prints an int with printf?','',['%d','%f','%c','%s'],0,'%d is the specifier for int.'],
-  ['g',1,'Fill in the blank so the program prints the integer.','int age = 20;\nprintf("%____", age);',['d'],'%d prints an int.'],
-  ['m',2,'What does this print?','int x = 7 / 2;\nprintf("%d", x);',['3.5','3','4','2'],1,'Dividing two ints gives an int: the fraction is dropped.'],
-  ['m',3,'What is wrong with this scanf call?','int n;\nscanf("%d", n);',['Missing & before n','%d should be %i','n must be a float','Nothing'],0,'scanf needs the address of the variable: &n.']],
- [['m',1,'What is the value of 5 % 3?','',['2','1','0','1.67'],0,'% is the remainder: 5 = 1*3 + 2.'],
-  ['g',1,'Fill in the operator that checks equality.','if (a ____ b)',['=='],'= assigns, == compares.'],
-  ['m',2,'What does this print?','int a = 5;\nint b = a++ + 2;\nprintf("%d %d", a, b);',['6 7','5 7','6 8','7 7'],0,'a++ uses 5 first (b = 7), then a becomes 6.'],
-  ['m',3,'What does this expression evaluate to?','!(1 && 0) || 0',['0','1','Compile error','Undefined'],1,'(1 && 0) is 0, ! makes it 1, and 1 || 0 is 1.']],
- [['m',1,'Which keyword introduces the alternative branch of an if?','',['else','then','otherwise','elif'],0,'C uses else.'],
-  ['g',1,'Fill in the missing keyword.','if (x > 0) {\n  printf("positive");\n} ____ {\n  printf("not positive");\n}',['else'],'else runs when the condition is false.'],
-  ['m',2,'What does this print?','int x = 5;\nif (x = 0)\n  printf("zero");\nelse\n  printf("other");',['zero','other','Nothing','Compile error'],1,'x = 0 assigns 0 (which is false), so the else branch runs.'],
-  ['m',3,'What does this print?','int n = 1;\nswitch (n) {\n  case 1: printf("A");\n  case 2: printf("B"); break;\n  default: printf("C");\n}',['A','AB','ABC','B'],1,'Without break, execution falls through into case 2.']],
- [['m',1,'How many times does the body of this loop run?','for (int i = 0; i < 3; i++)',['3','2','4','Infinite'],0,'i takes the values 0, 1, 2.'],
-  ['g',1,'Fill in the keyword.','int i = 0;\n____ (i < 5) {\n  i++;\n}',['while'],'while repeats as long as the condition is true.'],
-  ['m',2,'What does this print?','int s = 0;\nfor (int i = 1; i <= 4; i++)\n  s += i;\nprintf("%d", s);',['10','6','15','4'],0,'1 + 2 + 3 + 4 = 10.'],
-  ['m',3,'What happens here?','int i = 10;\nwhile (i > 0)\n  i += 1;',['Infinite loop','Runs 10 times','Never runs','Compile error'],0,'i keeps growing, so i > 0 never becomes false.']],
- [['m',1,'Which return type means "returns nothing"?','',['void','null','int','empty'],0,'void marks a function with no return value.'],
-  ['g',1,'Fill in the return type.','____ square(int x) {\n  return x * x;\n}',['int'],'x * x is an int, so the function returns int.'],
-  ['m',2,'What does this print?','void inc(int x) { x++; }\nint main() {\n  int a = 1;\n  inc(a);\n  printf("%d", a);\n}',['1','2','0','Compile error'],0,'C passes arguments by value, so inc changes only its own copy.'],
-  ['m',3,'What does f(4) return?','int f(int n) {\n  if (n <= 1) return 1;\n  return n * f(n - 1);\n}',['24','10','12','4'],0,'4 * 3 * 2 * 1 = 24.']]
-];
-const demoLecture = () => ({id: 'demo', name: 'Demo: C basics', levels: TOPICS.map((name, i) => ({id: 't' + (i + 1), name, qs: BANK[i].map((q, j) => {
-  const id = `t${i + 1}q${j + 1}`;
-  return q[0] === 'm'
-    ? {id, type: 'mcq', d: q[1], prompt: q[2], code: q[3], options: q[4], answer: q[5], why: q[6]}
-    : {id, type: 'gap', d: q[1], prompt: q[2], code: q[3], accept: q[4], why: q[5]};
-})}))});
- 
 /* ============ state ============ */
-// course = { lectures: [ { id, name, levels: [ { id, name, summary, qs: [question] } ] } ] }
+// course = { lessons: [ { id, name, language, notes, owner, lectures: [ { id, name, levels: [ { id, name, summary, qs } ], materials: [...] } ] } ] }
 function fresh() { return {p: {}, xp: 0, streak: 0, last: '', course: null, code: newCode(), queue: []}; }
 function load() { let s; try { s = JSON.parse(localStorage.getItem(CFG.KEY)); } catch {} s = s || fresh(); s.code = s.code || newCode(); s.queue = s.queue || []; return s; }
-let st = load(), course = null, draft = null, target = null; // target = id of an existing lecture that slides are being added to
+let st = load(), course = null, draft = null, target = null, cur = null, tcur = null, myId = null; // cur = lesson a student has open, tcur = lesson the teacher is editing, myId = signed-in teacher; // target = id of an existing lecture that slides are being added to
 const db = CFG.SUPABASE_URL && window.supabase ? supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY) : null;
 const save = () => { try { localStorage.setItem(CFG.KEY, JSON.stringify(st)); } catch {} };
 const loadDraft = () => { try { return JSON.parse(localStorage.getItem(CFG.DRAFT)); } catch { return null; } };
 const saveDraft = () => { try { localStorage.setItem(CFG.DRAFT, JSON.stringify(draft)); } catch { say('Could not save the draft (browser storage full?).'); } };
 const dropDraft = () => { draft = null; try { localStorage.removeItem(CFG.DRAFT); } catch {} };
  
-// Accepts the new format and the old single-course format ({topics:[...]}).
-function normalize(c) {
-  if (!c) return {lectures: []};
-  if (c.topics) return {lectures: [{id: 'l0', name: 'Course', levels: c.topics.map(t => ({id: t.id, name: t.name, qs: t.qs}))}]};
-  return {lectures: c.lectures || []};
-}
+const lessonById = id => (course.lessons || []).find(l => l.id === id);
 async function loadCourse() {
-  if (db) {
-    try {
-      const {data, error} = await Promise.race([
-      db.from('lectures').select('id,name,data,position').order('position').order('created_at'),
-      sleep(5000).then(() => { throw new Error('timeout'); })]);
-      if (error) throw error;
-      return data.length ? {lectures: data.map(r => ({id: r.id, name: r.name, levels: r.data.levels}))} : {lectures: [demoLecture()]};
-    } catch (e) { console.warn('Database unavailable, using the local course:', e.message || e); }
+  if (!db) return {lessons: [], error: 'The database is not configured.'};
+  try {
+    const all = Promise.all([
+      db.from('lessons').select('*').order('position').order('created_at'),
+      db.from('lectures').select('id,name,data,position,lesson_id').order('position').order('created_at'),
+      db.from('materials').select('*').order('position').order('created_at')]);
+    const [ls, lc, mt] = await Promise.race([all, sleep(6000).then(() => { throw new Error('timeout'); })]);
+    const err = ls.error || lc.error || mt.error; if (err) throw err;
+    const mats = {}; mt.data.forEach(m => (mats[m.lecture_id] = mats[m.lecture_id] || []).push(m));
+    return {lessons: ls.data.map(l => ({...l, lectures: lc.data.filter(x => x.lesson_id === l.id)
+      .map(r => ({id: r.id, name: r.name, position: r.position, levels: r.data.levels, materials: mats[r.id] || []}))}))};
+  } catch (e) {
+    console.warn('Could not load the course:', e.message || e);
+    return {lessons: [], error: 'Could not load the lectures. Check your connection and refresh the page.'};
   }
-  const c = normalize(st.course || await fetch('course.json').then(r => r.ok ? r.json() : null).catch(() => null));
-  return c.lectures.length ? c : {lectures: [demoLecture()]};
 }
-const realLectures = () => course.lectures.filter(l => l.id !== 'demo');
+const realLectures = () => (lessonById(tcur) || {lectures: []}).lectures; // teacher side: lectures of the lesson being edited
  
 const P = id => st.p[id] || (st.p[id] = {r: CFG.START, n: 0, c: 0, seen: {}});
 const mastery = id => clamp((P(id).r - CFG.START) / (CFG.MASTER - CFG.START), 0, 1); // 0% for a new student, 100% = mastered
@@ -175,7 +143,7 @@ const grade = (q, v) => q.type === 'mcq' ? v === q.answer : q.accept.some(a => n
  
 // Elo update: rating of THIS level moves against the question's difficulty rating.
 // Easy questions give almost nothing once the rating is above them, so grinding doesn't work.
-function record(t, q, ok, ms) {
+function record(t, q, ok, ms, lec) {
   const p = P(t.id), D = CFG.DR[q.d], old = p.r;
   const E = 1 / (1 + 10 ** ((D - p.r) / 400));
   p.r += CFG.K * ((ok ? 1 : 0) - E);
@@ -185,7 +153,7 @@ function record(t, q, ok, ms) {
   if (st.last !== day(0)) { st.streak = st.last === day(-1) ? st.streak + 1 : 1; st.last = day(0); }
   save();
   if (db) st.queue.push({p_code: st.code, p_level: t.id, p_question: q.id, p_correct: ok, p_diff: q.d, p_ms: Math.round(ms),
-    p_before: old, p_after: p.r, p_n: p.n, p_c: p.c, p_seen: p.seen, p_xp: st.xp, p_streak: st.streak, p_last: st.last});
+    p_before: old, p_after: p.r, p_n: p.n, p_c: p.c, p_seen: p.seen, p_xp: st.xp, p_streak: st.streak, p_last: st.last, p_lesson: cur, p_lecture: lec ? lec.id : null});
   save(); flush();
   return Math.round(p.r - old);
 }
@@ -218,34 +186,58 @@ window.addEventListener('online', flush);
 /* ============ student views ============ */
 function map() {
   hud();
-  app.innerHTML = `<p class="mute">Each lecture has its own levels. Master a level to unlock the next one in that lecture. Harder questions raise your rating faster; easy ones barely move it once you are past them.</p>` +
-    course.lectures.map((lec, li) => `<h3>${esc(lec.name)}</h3>` + (lec.levels.length ? lec.levels.map((t, i) => {
-      const u = unlocked(lec, i), p = P(t.id), m = Math.round(mastery(t.id) * 100);
-      return `<div class="card lvl ${u ? '' : 'locked'}" data-l="${li}" data-i="${i}"><div class="num">${u ? i + 1 : '🔒'}</div><div class="grow"><b>${esc(t.name)}</b> ${mastered(t.id) ? '✅' : ''}
-        <div class="mute">${u ? `${m}% mastery · ${p.n} answered · ${p.n ? Math.round(100 * p.c / p.n) : 0}% correct` : `Master "${esc(lec.levels[i - 1].name)}" to unlock`}</div>
-        <div class="bar"><i style="width:${m}%"></i></div></div></div>`;
-    }).join('') : '<p class="mute">No levels yet.</p>')).join('');
+  const lessons = (course.lessons || []).filter(l => l.lectures.length);
+  if (!lessons.length) { app.innerHTML = `<p class="mute" style="text-align:center;margin:3rem 0">${esc(course.error || 'No lectures published yet.')}</p>`; return; }
+  if (!lessonById(cur)) cur = null;
+  if (!cur && lessons.length === 1) cur = lessons[0].id;
+  if (!cur) return lessonPicker(lessons);
+  const les = lessonById(cur), L = les.lectures;
+  app.innerHTML = (lessons.length > 1 ? `<div class="row" style="margin:0 0 .5rem"><button id="lessons">← All lessons</button></div>` : '') +
+    `<div style="font-size:1.15rem;font-weight:700;margin:.2rem 0 .4rem">${esc(les.name)} <span class="tag">${esc(les.language)}</span></div>
+    <p class="mute">Each lecture has its own levels. Master a level to unlock the next one in that lecture. Harder questions raise your rating faster; easy ones barely move it once you are past them.</p>` +
+    L.map((lec, li) => `<h3>${esc(lec.name)}</h3>` +
+      (lec.materials.length ? `<div class="row" style="margin:0 0 .5rem"><button data-m="${li}">📚 Study material (${lec.materials.length})</button></div>` : '') +
+      (lec.levels.length ? lec.levels.map((t, i) => {
+        const u = unlocked(lec, i), p = P(t.id), m = Math.round(mastery(t.id) * 100);
+        return `<div class="card lvl ${u ? '' : 'locked'}" data-l="${li}" data-i="${i}"><div class="num">${u ? i + 1 : '🔒'}</div><div class="grow"><b>${esc(t.name)}</b> ${mastered(t.id) ? '✅' : ''}
+          <div class="mute">${u ? `${m}% mastery · ${p.n} answered · ${p.n ? Math.round(100 * p.c / p.n) : 0}% correct` : `Master "${esc(lec.levels[i - 1].name)}" to unlock`}</div>
+          <div class="bar"><i style="width:${m}%"></i></div></div></div>`;
+      }).join('') : '<p class="mute">No levels yet.</p>')).join('');
+  if ($('#lessons')) $('#lessons').onclick = () => { cur = null; map(); };
+  app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => materialsView(L[+b.dataset.m], map));
   app.querySelectorAll('.lvl').forEach(e => e.onclick = () => {
-    const lec = course.lectures[+e.dataset.l], i = +e.dataset.i;
+    const lec = L[+e.dataset.l], i = +e.dataset.i;
     if (unlocked(lec, i)) quiz(lec, lec.levels[i]);
   });
 }
  
-function quiz(lec, t, last) {
+function lessonPicker(lessons) {
+  app.innerHTML = `<p class="mute">Choose a lesson.</p>` + lessons.map(l => {
+    const lv = l.lectures.flatMap(x => x.levels), done = lv.filter(x => mastered(x.id)).length;
+    return `<div class="card lvl" data-id="${esc(l.id)}"><div class="num">${esc(l.language.slice(0, 2))}</div><div class="grow"><b>${esc(l.name)}</b> <span class="tag">${esc(l.language)}</span>
+      <div class="mute">${l.lectures.length} lectures · ${done}/${lv.length} levels mastered</div>
+      <div class="bar"><i style="width:${lv.length ? Math.round(100 * done / lv.length) : 0}%"></i></div></div></div>`;
+  }).join('');
+  app.querySelectorAll('.lvl').forEach(e => e.onclick = () => { cur = e.dataset.id; map(); });
+}
+ 
+function quiz(lec, t, last, again) {
   hud();
-  const q = pick(t, last), m = Math.round(mastery(t.id) * 100);
+  const q = again || pick(t, last), m = Math.round(mastery(t.id) * 100);
   let h = `<div class="card"><div class="mute">${esc(lec.name)} › ${esc(t.name)} · mastery ${m}% <span class="tag">${['', 'Easy', 'Medium', 'Hard'][q.d]}</span></div>
     <div class="bar"><i style="width:${m}%"></i></div><p><b>${esc(q.prompt)}</b></p>${q.code ? `<pre>${esc(q.code)}</pre>` : ''}`;
   h += q.type === 'mcq'
     ? q.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')
     : `<input type="text" id="gap" placeholder="Type your answer" autocomplete="off"><div class="row"><button class="p" id="sub">Check</button></div>`;
-  app.innerHTML = h + `<div id="fb"></div><div class="row"><button id="back">Back to levels</button></div></div>`;
+  app.innerHTML = h + `<div id="fb"></div><div class="row"><button id="back">Back to levels</button>${lec.materials && lec.materials.length ? '<button id="mat">📚 Review material</button>' : ''}</div></div>`;
   $('#back').onclick = map;
+  if ($('#mat')) $('#mat').onclick = () => materialsView(lec, () => quiz(lec, t, last, q)); // returns to the same question
   const t0 = Date.now();
   let fin = false;
   const done = v => {
     if (fin) return; fin = true;
-    const was = mastered(t.id), ok = grade(q, v), dr = record(t, q, ok, Date.now() - t0), now = mastered(t.id);
+    if ($('#mat')) $('#mat').remove(); // no detour after answering
+    const was = mastered(t.id), ok = grade(q, v), dr = record(t, q, ok, Date.now() - t0, lec), now = mastered(t.id);
     if (q.type === 'mcq') app.querySelectorAll('.opt').forEach((b, i) => { b.disabled = true; if (i === q.answer) b.classList.add('ok'); else if (i === v) b.classList.add('bad'); });
     else { $('#gap').disabled = true; $('#sub').disabled = true; }
     const nxt = lec.levels[lec.levels.indexOf(t) + 1];
@@ -258,11 +250,49 @@ function quiz(lec, t, last) {
   else { $('#sub').onclick = () => done($('#gap').value); $('#gap').onkeydown = e => { if (e.key === 'Enter') done($('#gap').value); }; $('#gap').focus(); }
 }
  
+/* ============ study material (student side) ============ */
+const CODE_EXT = /\.(c|h|cpp|hpp|cc|py|java|js|ts|cs|go|rs|rb|php|sh|sql|html|css|json|xml|txt|md)$/i;
+const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '#';
+const fileUrl = m => db.storage.from('materials').getPublicUrl(m.path).data.publicUrl;
+// Turn a YouTube or Vimeo address into an embeddable player address (null if it is neither).
+function embedUrl(u) {
+  let m = String(u).match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/);
+  if (m) return 'https://www.youtube-nocookie.com/embed/' + m[1];
+  m = String(u).match(/vimeo\.com\/(?:video\/)?(\d+)/);
+  return m ? 'https://player.vimeo.com/video/' + m[1] : null;
+}
+const icon = m => m.kind === 'video' ? '🎬' : m.kind === 'link' ? '🔗' : /pdf/i.test(m.mime || m.path || '') ? '📄' : CODE_EXT.test(m.path || '') ? '💻' : '📎';
+ 
+function materialsView(lec, back) {
+  app.innerHTML = `<div class="card"><b>Study material · ${esc(lec.name)}</b>
+    ${lec.materials.map((m, i) => `<div class="rv"><button class="p" data-i="${i}">${icon(m)} Open</button><span class="grow">${esc(m.title)}</span></div>`).join('')}
+    <div class="row"><button id="mback">Back</button></div></div><div id="mview"></div>`;
+  $('#mback').onclick = back;
+  app.querySelectorAll('[data-i]').forEach(b => b.onclick = () => openMaterial(lec.materials[+b.dataset.i]));
+}
+ 
+// Videos play in the page, code files are shown in the page, everything else opens in a new tab.
+async function openMaterial(m) {
+  const box = $('#mview'), url = safeUrl(m.kind === 'file' ? fileUrl(m) : m.url);
+  const open = `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open in a new tab ↗</a>`;
+  const embed = m.kind === 'video' ? embedUrl(m.url) : null;
+  if (embed) box.innerHTML = `<div class="card"><b>${esc(m.title)}</b><br><br><iframe src="${esc(embed)}" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="width:100%;aspect-ratio:16/9;border:0;border-radius:8px"></iframe><div class="row">${open}</div></div>`;
+  else if (m.kind === 'file' && CODE_EXT.test(m.path) && (m.size || 0) < 300000) {
+    box.innerHTML = `<div class="card"><b>${esc(m.title)}</b><p class="mute">Loading...</p></div>`;
+    try {
+      const txt = await (await fetch(url)).text();
+      box.innerHTML = `<div class="card"><b>${esc(m.title)}</b><pre>${esc(txt)}</pre><div class="row">${open}</div></div>`;
+    } catch { box.innerHTML = `<div class="card"><b>${esc(m.title)}</b><div class="row">${open}</div></div>`; }
+  } else box.innerHTML = `<div class="card"><b>${esc(m.title)}</b><p class="mute">${m.kind === 'link' ? 'This opens in a new tab.' : 'PDFs and other files open in a new tab.'}</p><div class="row">${open}</div></div>`;
+  box.scrollIntoView({behavior: 'smooth'});
+}
+ 
 /* ============ teacher: server calls (with retry) ============ */
 async function api(b) {
   const token = db ? ((await db.auth.getSession()).data.session || {}).access_token : '';
+  const les = lessonById((draft && draft.lesson) || tcur) || {};
   const r = await fetch(CFG.API, {method: 'POST', headers: {'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {})},
-    body: JSON.stringify({...b, lang: CFG.LANG, pass: ($('#pass') || {}).value || ''})});
+    body: JSON.stringify({...b, lang: CFG.LANG, language: les.language || 'C', notes: les.notes || ''})});
   const j = await r.json().catch(() => ({error: 'Bad response from the server (is the function deployed?)'}));
   if (!r.ok) { const e = new Error(j.error || 'HTTP ' + r.status); e.status = r.status; throw e; }
   return j;
@@ -327,24 +357,30 @@ function fixLevels(topics, N) {
  
 /* ============ teacher: views ============ */
 async function teacher() {
-  if (db) { const {data} = await db.auth.getSession(); if (!data.session) return loginView(); }
+  if (!db) return alert('The database is not configured.');
+  const {data} = await db.auth.getSession();
+  if (!data.session) return loginView();
+  myId = data.session.user.id;
+  const mine = course.lessons.filter(l => l.owner === myId);
+  if (draft && draft.lesson && mine.some(l => l.id === draft.lesson)) tcur = draft.lesson; // a draft in progress belongs to its lesson
+  if (!mine.some(l => l.id === tcur)) tcur = mine[0] ? mine[0].id : null;
   app.innerHTML = `<div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem">
       <b>Teacher tools</b>
       <div class="row" style="margin:0">
         <button id="rst">Reset all progress</button>
-        ${db ? '<button id="out">Sign out</button>' : ''}
+        <button id="out">Sign out</button>
         <button id="back">Back to game</button>
       </div>
     </div>
+    <div id="lessonbar"></div>
     <div id="lecs"></div>
-    ${db ? '' : '<input type="password" id="pass" placeholder="Teacher passcode (if one is set on the server)" style="margin-top:.5rem">'}
     <hr style="border:0;border-top:1px solid var(--line);margin:1rem 0">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
       <span class="mute"><b>Thesis data &amp; backup</b></span>
       <div class="row" style="margin:0">
-        ${db ? '<button id="ans">Download answers (CSV)</button>' : '<button id="loc">Discard local changes</button>'}
-        <button id="exp">Download course.json</button>
+        <button id="ans">Download answers (CSV)</button>
+        <button id="exp">Download backup (JSON)</button>
       </div>
     </div>
   </div>
@@ -354,27 +390,126 @@ async function teacher() {
     if (!confirm('Start as a new student? This resets your local progress across ALL lectures and assigns a fresh participant code (earlier data stays in the database).')) return;
     st.p = {}; st.xp = 0; st.streak = 0; st.last = ''; st.code = newCode(); save(); map();
   };
-  if ($('#loc')) $('#loc').onclick = async () => { st.course = null; save(); course = await loadCourse(); teacher(); };
-  if ($('#ans')) $('#ans').onclick = exportAnswers;
-  if ($('#out')) $('#out').onclick = async () => { await db.auth.signOut(); map(); };
-  $('#exp').onclick = () => {
-    if (!realLectures().length) return alert('Nothing to export yet: add a lecture first.');
-    dl('course.json', JSON.stringify({lectures: realLectures()}, null, 1), 'application/json');
-  };
-  lecList(); work();
+  $('#out').onclick = async () => { await db.auth.signOut(); map(); };
+  $('#ans').onclick = exportAnswers;
+  $('#exp').onclick = () => dl('backup.json', JSON.stringify(course.lessons.filter(l => l.owner === myId), null, 1), 'application/json');
+  lessonBar(); lecList(); work();
 }
-
+ 
+// The teacher's own lessons: pick one, create, edit or delete. Everything below the bar acts on the picked lesson.
+function lessonBar() {
+  const mine = course.lessons.filter(l => l.owner === myId);
+  $('#lessonbar').innerHTML = mine.length
+    ? `<div class="row" style="margin:0 0 .75rem;align-items:center"><span class="mute">Lesson</span><select id="lsel">${mine.map(l => `<option value="${esc(l.id)}" ${l.id === tcur ? 'selected' : ''}>${esc(l.name)} (${esc(l.language)})</option>`).join('')}</select><button id="lnew">New lesson</button><button id="ledit">Edit</button><button id="ldel">Delete</button></div>`
+    : `<p class="mute">You have no lessons yet. A lesson is a whole subject, for example "Python basics". Create one, then add lectures to it.</p><div class="row" style="margin:0 0 .75rem"><button class="p" id="lnew">New lesson</button></div>`;
+  $('#lnew').onclick = () => lessonForm(null);
+  if (!$('#lsel')) return;
+  $('#lsel').onchange = e => {
+    if (draft) { alert('Finish or discard the draft in progress first.'); e.target.value = tcur; return; }
+    tcur = e.target.value; target = null; lecList(); work();
+  };
+  $('#ledit').onclick = () => lessonForm(lessonById(tcur));
+  $('#ldel').onclick = async () => {
+    const les = lessonById(tcur);
+    if (draft) return alert('Finish or discard the draft in progress first.');
+    if (!les || !confirm(`Delete the lesson "${les.name}" with ALL its lectures, levels and files? Students lose them. This cannot be undone.`)) return;
+    await purgeFiles(les.lectures);
+    const {error} = await db.from('lessons').delete().eq('id', les.id);
+    if (error) return alert('Could not delete: ' + error.message);
+    course = await loadCourse(); tcur = null; teacher();
+  };
+}
+ 
+function lessonForm(les) {
+  if (draft) return alert('Finish or discard the draft in progress first.');
+  const langs = ['C', 'C++', 'Python', 'Java', 'JavaScript', 'Other'];
+  const known = !les || langs.includes(les.language), pick_ = les ? (known ? les.language : 'Other') : 'C';
+  $('#work').innerHTML = `<b>${les ? 'Edit lesson' : 'New lesson'}</b><br><br>
+    <input type="text" id="lname" placeholder="Lesson name, e.g. Python basics" value="${les ? esc(les.name) : ''}"><br><br>
+    <div class="row" style="margin:0;align-items:center"><span class="mute">Language</span><select id="llang">${langs.map(x => `<option ${pick_ === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
+      <input type="text" id="lother" placeholder="If Other: language name" style="width:14rem" value="${les && !known ? esc(les.language) : ''}"></div><br>
+    <textarea id="lnotes" rows="3" style="width:100%" placeholder="Optional notes for the AI, e.g. Python 3.12, standard library only">${les ? esc(les.notes) : ''}</textarea>
+    <p class="mute">The language and notes are added to every question-writing request for this lesson.</p>
+    <div class="row"><button class="p" id="lsave">Save</button><button id="lcancel">Cancel</button></div><p id="msg" class="mute"></p>`;
+  $('#lcancel').onclick = work;
+  $('#lsave').onclick = async () => {
+    const name = $('#lname').value.trim();
+    if (!name) return say('Give the lesson a name.');
+    const sel = $('#llang').value, language = sel === 'Other' ? ($('#lother').value.trim() || 'Other') : sel;
+    const row = {name, language, notes: $('#lnotes').value.trim()};
+    let id = les && les.id;
+    const res = les ? await db.from('lessons').update(row).eq('id', id)
+                    : await db.from('lessons').insert({id: (id = 'ls' + Date.now().toString(36)), position: course.lessons.length, ...row});
+    if (res.error) return say('Could not save: ' + res.error.message);
+    course = await loadCourse(); tcur = id; teacher();
+  };
+}
+ 
+// Remove the stored files of some lectures from storage (the database rows go away with the lecture).
+async function purgeFiles(lecs) {
+  const paths = lecs.flatMap(l => (l.materials || []).filter(m => m.kind === 'file').map(m => m.path));
+  if (paths.length) await db.storage.from('materials').remove(paths);
+}
+ 
+// Attach files, videos and links to a lecture.
+function materialsAdmin(id) {
+  const lec = realLectures().find(l => l.id === id);
+  if (!lec) return work();
+  const refresh = async () => { course = await loadCourse(); lecList(); materialsAdmin(id); };
+  $('#work').innerHTML = `<b>Study material for "${esc(lec.name)}"</b>
+    <p class="mute">Students can open this before and while answering. Upload files up to 25 MB. For videos, paste a YouTube or Vimeo link. For anything bigger, add a link (for example Google Drive: set sharing to "Anyone with the link can view", otherwise students cannot open it).</p>` +
+    (lec.materials.length ? lec.materials.map((m, i) => `<div class="rv"><button data-x="${i}">Remove</button><span class="grow">${icon(m)} ${esc(m.title)} <span class="mute">${m.kind === 'file' ? Math.round((m.size || 0) / 1024) + ' KB' : esc(m.url)}</span></span></div>`).join('') : '<p class="mute">Nothing attached yet.</p>') + `
+    <hr style="border:0;border-top:1px solid var(--line);margin:1rem 0">
+    <b>Upload a file</b> <span class="mute">(PDF, code, documents...)</span><br><br>
+    <input type="text" id="mt" placeholder="Title (optional)"><br><br><input type="file" id="mf">
+    <div class="row"><button class="p" id="mup">Upload</button></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:1rem 0">
+    <b>Add a link</b><br><br>
+    <select id="mk"><option value="video">Video (YouTube or Vimeo)</option><option value="link">Other link (Google Drive, website...)</option></select><br><br>
+    <input type="text" id="mlt" placeholder="Title"><br><br><input type="text" id="mu" placeholder="https://...">
+    <div class="row"><button class="p" id="mlink">Add link</button><button id="mdone">Done</button></div><p id="msg" class="mute"></p>`;
+  $('#mdone').onclick = work;
+  $('#work').querySelectorAll('[data-x]').forEach(b => b.onclick = async () => {
+    const m = lec.materials[+b.dataset.x];
+    if (!confirm(`Remove "${m.title}"?`)) return;
+    if (m.kind === 'file') await db.storage.from('materials').remove([m.path]);
+    const {error} = await db.from('materials').delete().eq('id', m.id);
+    if (error) return say('Could not remove: ' + error.message);
+    refresh();
+  });
+  $('#mup').onclick = async () => {
+    const f = $('#mf').files[0];
+    if (!f) return say('Choose a file first.');
+    if (f.size > 25 * 1024 * 1024) return say('That file is larger than 25 MB. Upload it elsewhere (for example Google Drive) and add a link.');
+    $('#mup').disabled = true; say('Uploading...');
+    const path = `${tcur}/${lec.id}/${Math.random().toString(36).slice(2, 8)}-${f.name.replace(/[^\w.\-]+/g, '_')}`;
+    const up = await db.storage.from('materials').upload(path, f, {contentType: f.type || 'application/octet-stream'});
+    if (up.error) { $('#mup').disabled = false; return say('Upload failed: ' + up.error.message); }
+    const {error} = await db.from('materials').insert({lecture_id: lec.id, kind: 'file', title: $('#mt').value.trim() || f.name, path, mime: f.type || null, size: f.size, position: lec.materials.length});
+    if (error) { await db.storage.from('materials').remove([path]); $('#mup').disabled = false; return say('Could not save: ' + error.message); }
+    refresh();
+  };
+  $('#mlink').onclick = async () => {
+    const url = $('#mu').value.trim();
+    if (!/^https?:\/\//i.test(url)) return say('The address must start with http:// or https://');
+    const {error} = await db.from('materials').insert({lecture_id: lec.id, kind: $('#mk').value, title: $('#mlt').value.trim() || url, url, position: lec.materials.length});
+    if (error) return say('Could not save: ' + error.message);
+    refresh();
+  };
+}
+ 
 function lecList() {
   const L = realLectures();
-  $('#lecs').innerHTML = L.length ? L.map((l, idx) => `<div class="lec-row" data-idx="${idx}" data-id="${esc(l.id)}" style="border:1px solid var(--line);border-radius:8px;padding:.65rem .85rem;margin:.5rem 0;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;background:var(--bg);transition:border-color .15s">
+  $('#lecs').innerHTML = !tcur ? '' : L.length ? L.map((l, idx) => `<div class="lec-row" data-idx="${idx}" data-id="${esc(l.id)}" style="border:1px solid var(--line);border-radius:8px;padding:.65rem .85rem;margin:.5rem 0;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;background:var(--bg);transition:border-color .15s">
     <span class="grip" title="Drag to reorder" style="cursor:grab;color:var(--mute);font-weight:700;user-select:none;padding:0 .25rem;font-size:1.1rem">⋮⋮</span>
-    <span class="grow"><b>${esc(l.name)}</b> <span class="mute">· ${l.levels.length} levels, ${l.levels.reduce((n, x) => n + x.qs.length, 0)} questions</span></span>
+    <span class="grow"><b>${esc(l.name)}</b> <span class="mute">· ${l.levels.length} levels, ${l.levels.reduce((n, x) => n + x.qs.length, 0)} questions, ${l.materials.length} materials</span></span>
+    <button data-m="${esc(l.id)}">Materials</button>
     <button data-a="${esc(l.id)}">Add slides</button>
     <button data-r="${esc(l.id)}">Reset progress</button>
     <button data-d="${esc(l.id)}">Delete</button>
   </div>`).join('')
-    : `<p class="mute">No lectures yet, so students see the built-in demo.</p>`;
-
+    : `<p class="mute">No lectures in this lesson yet. Students see nothing from it until you add one.</p>`;
+ 
   // Drag-and-drop queue reordering via the ⋮⋮ handle
   let dragFrom = null;
   $('#lecs').querySelectorAll('.lec-row').forEach(row => {
@@ -404,18 +539,18 @@ function lecList() {
       const [moved] = reordered.splice(dragFrom, 1);
       reordered.splice(dragTo, 0, moved);
       reordered.forEach((l, i) => l.position = i);
-      course.lectures = reordered;
+      lessonById(tcur).lectures = reordered;
       lecList();
-      if (db) {
-        const results = await Promise.all(reordered.map((l, i) => db.from('lectures').update({position: i}).eq('id', l.id)));
-        const err = results.find(r => r.error)?.error;
-        if (err) alert('Could not save new order: ' + err.message);
-      } else {
-        st.course = {lectures: reordered}; save();
-      }
+      const results = await Promise.all(reordered.map((l, i) => db.from('lectures').update({position: i}).eq('id', l.id)));
+      const err = results.find(r => r.error)?.error;
+      if (err) alert('Could not save new order: ' + err.message);
     };
   });
-
+ 
+  $('#lecs').querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+    if (draft) return alert('Finish or discard the draft in progress first.');
+    materialsAdmin(b.dataset.m); $('#work').scrollIntoView({behavior: 'smooth'});
+  });
   $('#lecs').querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
     if (draft) return alert('Finish or discard the draft in progress first.');
     target = b.dataset.a; work(); $('#work').scrollIntoView({behavior: 'smooth'});
@@ -427,15 +562,12 @@ function lecList() {
     save(); alert(`Progress reset for "${lec.name}".`);
   });
   $('#lecs').querySelectorAll('[data-d]').forEach(b => b.onclick = async () => {
-    if (!confirm('Delete this lecture? Students lose its levels.')) return;
-    if (db) {
-      const {error} = await db.from('lectures').delete().eq('id', b.dataset.d);
-      if (error) return alert('Could not delete: ' + error.message);
-    } else {
-      const left = realLectures().filter(l => l.id !== b.dataset.d);
-      st.course = left.length ? {lectures: left} : null; save();
-    }
-    if (target === b.dataset.d) target = null;
+    const lec = realLectures().find(l => l.id === b.dataset.d);
+    if (!lec || !confirm('Delete this lecture with its levels and study material? Students lose them.')) return;
+    await purgeFiles([lec]);
+    const {error} = await db.from('lectures').delete().eq('id', lec.id);
+    if (error) return alert('Could not delete: ' + error.message);
+    if (target === lec.id) target = null;
     course = await loadCourse(); lecList(); work();
   });
 }
@@ -483,20 +615,14 @@ function profile() {
   };
 }
  
-
  
-// Save one lecture (create or update) to the database, or to the local course when there is no database.
+ 
+// Save one lecture (create or update) in the database; it belongs to a lesson.
 async function saveLecture(lec) {
-  if (db) {
-    const pos = lec.position ?? realLectures().find(x => x.id === lec.id)?.position ?? realLectures().length;
-    const {error} = await db.from('lectures').upsert({id: lec.id, name: lec.name, data: {levels: lec.levels}, position: pos});
-    if (error) return error.message;
-    course = await loadCourse();
-  } else {
-    const L = realLectures(), i = L.findIndex(x => x.id === lec.id);
-    if (i >= 0) L[i] = lec; else L.push(lec);
-    st.course = {lectures: L}; course = st.course; save();
-  }
+  const pos = lec.position ?? realLectures().find(x => x.id === lec.id)?.position ?? realLectures().length;
+  const {error} = await db.from('lectures').upsert({id: lec.id, name: lec.name, data: {levels: lec.levels}, position: pos, lesson_id: lec.lesson || tcur});
+  if (error) return error.message;
+  course = await loadCourse();
   return null;
 }
  
@@ -504,12 +630,13 @@ async function saveLecture(lec) {
 async function createBlank() {
   const name = $('#ln').value.trim();
   if (!name) return say('Give the lecture a name.');
-  const err = await saveLecture({id: 'l' + Date.now().toString(36), name, levels: []});
+  const err = await saveLecture({id: 'l' + Date.now().toString(36), name, levels: [], lesson: tcur});
   if (err) return say('Could not create the lecture: ' + err);
   teacher();
 }
  
 function work() {
+  if (!tcur) { $('#work').innerHTML = '<p class="mute">Create a lesson first, then add lectures to it.</p>'; return; }
   if (draft) return draft.stage === 'review' ? renderReview() : renderOutline();
   const base = target && realLectures().find(l => l.id === target);
   if (target && !base) target = null;
@@ -538,7 +665,7 @@ async function startLecture() {
     const n = slides.length, per = clamp(Math.floor(15000 / n), 120, 400);
     const {topics} = await call({action: 'outline', lecture: name, total: n,
       text: slides.map((t, i) => `[Slide ${i + 1}] ${t.slice(0, per)}`).join('\n').slice(0, 16000)});
-    draft = {id: base ? base.id : 'l' + Date.now().toString(36), name, existing: !!base, slides, levels: [], stage: 'outline'}; target = null;
+    draft = {id: base ? base.id : 'l' + Date.now().toString(36), name, existing: !!base, lesson: tcur, slides, levels: [], stage: 'outline'}; target = null;
     draft.levels = fixLevels(topics, n);
     saveDraft(); renderOutline();
   } catch (e) { say('Error: ' + e.message); $('#go').disabled = false; }
@@ -607,7 +734,7 @@ function renderReview() {
     if (empty) return say(`"${empty.name}" has no questions. Go back to the outline to generate more.`);
     const added = draft.levels.map(({id, name, summary, qs}) => ({id, name, summary, qs}));
     const ex = draft.existing ? realLectures().find(l => l.id === draft.id) : null;
-    const err = await saveLecture({id: draft.id, name: draft.name, levels: [...(ex ? ex.levels : []), ...added]});
+    const err = await saveLecture({id: draft.id, name: draft.name, levels: [...(ex ? ex.levels : []), ...added], lesson: draft.lesson || tcur});
     if (err) return say('Could not publish: ' + err);
     dropDraft(); teacher();
   };

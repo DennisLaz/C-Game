@@ -10,6 +10,7 @@
 //   SUPABASE_URL + SUPABASE_ANON_KEY  (when the database is used) requests must carry a signed-in
 //                         teacher's token; the passcode below is then ignored
 //   TEACHER_PASS          (optional)  without Supabase: requests must include this passcode
+// Requests also carry `language` (e.g. Python) and `notes` from the lesson; they are put into the prompts.
 //   TIMEOUT_MS            (optional)  default 8500, just under Netlify's 10 s limit
 //
 // Actions (POST JSON):
@@ -66,6 +67,16 @@ exports.handler = async (event) => {
   if (!(await authorised(event, b))) return reply(401, { error: 'Not authorised (sign in as the teacher, or wrong passcode).' });
  
   const lang = b.lang || 'English';
+  // The lesson's language and the teacher's notes shape every prompt.
+  const language = String(b.language || 'C').replace(/[^\w+#. -]/g, '').slice(0, 40) || 'C';
+  const HINTS = {
+    'C': 'Use standard C (C99/C11) and the standard library only.',
+    'C++': 'Use C++17 and the standard library only.',
+    'Python': 'Use Python 3. Indentation is significant, so never make whitespace the blank in a gap question: a gap should be a keyword, name, operator or literal.',
+    'Java': 'Use Java 17. Show fragments as they would appear inside main unless a class or method is the point.',
+    'JavaScript': 'Use modern JavaScript (ES2022), run with Node.js.',
+  };
+  const extra = [HINTS[language], b.notes ? `Teacher notes: ${String(b.notes).slice(0, 300)}` : ''].filter(Boolean).join(' ');
   const lecture = b.lecture ? `"${String(b.lecture).slice(0, 80)}"` : 'this lecture';
   const slides = String(b.text || '').slice(0, 20000);
   if (!slides) return reply(400, { error: 'Missing slide text' });
@@ -73,7 +84,7 @@ exports.handler = async (event) => {
  
   if (b.action === 'outline') {
     const total = clamp(parseInt(b.total, 10) || 1, 1, 500);
-    prompt = `You are helping build an adaptive introductory programming course in C for first/second-year university students.
+    prompt = `You are helping build an adaptive introductory programming course in ${language} for first/second-year university students. ${extra}
 Below is the extracted text of the slides of the lecture ${lecture} (${total} slides, each marked [Slide n]; long slides are shortened). Analyse how much material it contains and how many distinct concepts it introduces, then split it into between ${MIN_TOPICS} and ${MAX_TOPICS} sequential sub-levels, from foundational to more advanced.
 Guidance: a short or light lecture should get ${MIN_TOPICS} sub-levels; a dense lecture with many separate concepts should get 4 or ${MAX_TOPICS}. Never split one concept across two sub-levels, and never invent sub-levels the slides do not support.
 For each sub-level give the slides it is based on as "from" and "to" (whole numbers between 1 and ${total}). Ranges must be in order and must not overlap. Skip title, agenda and thank-you slides.
@@ -90,7 +101,7 @@ ${slides}`;
     // Spread difficulty inside every batch: first easy, last hard, the rest medium (4 -> 1,2,2,3).
     const diffs = Array.from({ length: count }, (_, i) => (i === 0 ? 1 : i === count - 1 && count > 2 ? 3 : 2));
     const avoid = (Array.isArray(b.avoid) ? b.avoid : []).slice(0, 12).map(s => String(s).slice(0, 120));
-    prompt = `Using ONLY the slide text below (lecture ${lecture}), write exactly ${count} quiz questions in C for the sub-level "${String(b.topic).slice(0, 80)}"${b.scope ? ` (it covers: ${String(b.scope).slice(0, 200)})` : ''}.
+    prompt = `Using ONLY the slide text below (lecture ${lecture}), write exactly ${count} quiz questions in ${language} for the sub-level "${String(b.topic).slice(0, 80)}"${b.scope ? ` (it covers: ${String(b.scope).slice(0, 200)})` : ''}.
 Difficulties, in order: ${diffs.join(', ')}  (1 = recall, 2 = apply / predict the output, 3 = find the bug / tricky edge case).
 Include at least one "mcq" and at least one "gap" when ${count} is 2 or more.
 ${avoid.length ? `Do NOT repeat or closely paraphrase these existing questions:\n- ${avoid.join('\n- ')}\n` : ''}Return raw JSON only (no markdown fences):
@@ -98,7 +109,7 @@ ${avoid.length ? `Do NOT repeat or closely paraphrase these existing questions:\
  {"type":"mcq","difficulty":1,"prompt":"...","code":"optional C snippet or empty string","options":["a","b","c","d"],"answer":0,"explanation":"1-2 sentences"},
  {"type":"gap","difficulty":2,"prompt":"...","code":"C snippet containing ____ where the student types a short token","answer":["accepted answer","alternative spelling"],"explanation":"..."}
 ]}
-Rules: mcq has exactly 4 options and "answer" is the zero-based index of the correct one. A gap blank must have one short, unambiguous answer. Every code snippet must be valid, correct C. Write in ${lang}.
+Rules: mcq has exactly 4 options and "answer" is the zero-based index of the correct one. A gap blank must have one short, unambiguous answer. Every code snippet must be valid, correct ${language}. ${extra} Write in ${lang}.
  
 SLIDES:
 ${slides}`;
