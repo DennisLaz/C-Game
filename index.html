@@ -109,14 +109,15 @@ async function loadCourse() {
       db.from('lessons').select('*').order('position').order('created_at'),
       db.from('lectures').select('id,name,data,position,lesson_id').order('position').order('created_at'),
       db.from('materials').select('*').order('position').order('created_at')]);
-    const [ls, lc, mt] = await Promise.race([all, sleep(6000).then(() => { throw new Error('timeout'); })]);
-    const err = ls.error || lc.error || mt.error; if (err) throw err;
-    const mats = {}; mt.data.forEach(m => (mats[m.lecture_id] = mats[m.lecture_id] || []).push(m));
+    const [ls, lc, mt] = await Promise.race([all, sleep(10000).then(() => { throw new Error('timeout'); })]);
+    const err = ls.error || lc.error; if (err) throw err;
+    if (mt.error) console.warn('Study material unavailable:', mt.error.message); // lectures still load without it
+    const mats = {}; (mt.data || []).forEach(m => (mats[m.lecture_id] = mats[m.lecture_id] || []).push(m));
     return {lessons: ls.data.map(l => ({...l, lectures: lc.data.filter(x => x.lesson_id === l.id)
-      .map(r => ({id: r.id, name: r.name, position: r.position, levels: r.data.levels, materials: mats[r.id] || []}))}))};
+      .map(r => ({id: r.id, name: r.name, position: r.position, levels: (r.data && r.data.levels) || [], materials: mats[r.id] || []}))}))};
   } catch (e) {
     console.warn('Could not load the course:', e.message || e);
-    return {lessons: [], error: 'Could not load the lectures. Check your connection and refresh the page.'};
+    return {lessons: [], error: 'Could not load the lectures (' + (e.message || e) + '). Check your connection and refresh the page.'};
   }
 }
 const realLectures = () => (lessonById(tcur) || {lectures: []}).lectures; // teacher side: lectures of the lesson being edited
