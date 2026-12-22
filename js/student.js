@@ -1,0 +1,109 @@
+// C Quest · js/student.js
+// Student screens: lessons, lectures, levels, the quiz, and the participant-code page.
+// Plain script 6 of 14. Scripts share one scope and are loaded by index.html in this order,
+// so this file may rely on the files before it. See README.md.
+
+const hud = () => $('#stats').innerHTML = `<span>🔥 ${liveStreak()}</span><span>⭐ ${st.xp} XP</span>`;
+ 
+
+/* ============ student views ============ */
+function map() {
+  hud();
+  const lessons = (course.lessons || []).filter(l => l.lectures.length);
+  if (!lessons.length) { app.innerHTML = `<p class="mute" style="text-align:center;margin:3rem 0">${esc(course.error || 'No lectures published yet.')}</p>`; return; }
+  if (!lessonById(cur) || !lessonById(cur).lectures.length) { cur = null; curLec = null; }
+  if (!cur) return lessonPicker(lessons);                 // 1. lessons
+  const les = lessonById(cur), lec = les.lectures.find(x => x.id === curLec);
+  if (!lec) { curLec = null; return lectureList(les); }   // 2. the lectures of one lesson
+  return lectureView(les, lec);                           // 3. the levels of one lecture
+}
+
+function lessonPicker(lessons) {
+  app.innerHTML = `<p class="mute">Choose a lesson.</p>` + lessons.map(l => {
+    const lv = l.lectures.flatMap(x => x.levels), done = lv.filter(x => mastered(x.id)).length;
+    return `<div class="card lvl" data-id="${esc(l.id)}"><div class="num">${esc(l.language.slice(0, 2))}</div><div class="grow"><b>${esc(l.name)}</b> <span class="tag">${esc(l.language)}</span>
+      <div class="mute">${l.lectures.length} lectures · ${done}/${lv.length} levels mastered</div>
+      <div class="bar"><i style="width:${lv.length ? Math.round(100 * done / lv.length) : 0}%"></i></div></div></div>`;
+  }).join('');
+  app.querySelectorAll('.lvl').forEach(e => e.onclick = () => { cur = e.dataset.id; curLec = null; map(); });
+}
+
+function lectureList(les) {
+  const L = les.lectures;
+  app.innerHTML = `<div class="row" style="margin:0 0 .5rem"><button id="lessons">← All lessons</button></div>
+    <div style="font-size:1.15rem;font-weight:700;margin:.2rem 0 .6rem">${esc(les.name)} <span class="tag">${esc(les.language)}</span></div>` +
+    L.map((lec, i) => {
+      const tot = lec.levels.length, done = lec.levels.filter(x => mastered(x.id)).length;
+      return `<div class="card lvl" data-i="${i}"><div class="num">${i + 1}</div><div class="grow"><b>${esc(lec.name)}</b> ${tot && done === tot ? '✅' : ''}
+        <div class="mute">${tot ? `${done}/${tot} levels mastered` : 'No levels yet'}${lec.materials.length ? ` · 📚 ${lec.materials.length} study materials` : ''}</div>
+        <div class="bar"><i style="width:${tot ? Math.round(100 * done / tot) : 0}%"></i></div></div></div>`;
+    }).join('');
+  $('#lessons').onclick = () => { cur = null; curLec = null; map(); };
+  app.querySelectorAll('.lvl').forEach(e => e.onclick = () => { curLec = L[+e.dataset.i].id; map(); });
+}
+
+function lectureView(les, lec) {
+  app.innerHTML = `<div class="row" style="margin:0 0 .5rem"><button id="lectures">← ${esc(les.name)}</button></div>
+    <div style="font-size:1.15rem;font-weight:700;margin:.2rem 0 .4rem">${esc(lec.name)}</div>
+    <p class="mute">Master a level to unlock the next one. Harder questions raise your rating faster; easy ones barely move it once you are past them.</p>` +
+    (lec.materials.length ? `<div class="row" style="margin:0 0 .75rem"><button id="mats">📚 Study material (${lec.materials.length})</button></div>` : '') +
+    (lec.levels.length ? lec.levels.map((t, i) => {
+      const u = unlocked(lec, i), p = P(t.id), m = Math.round(mastery(t.id) * 100);
+      return `<div class="card lvl ${u ? '' : 'locked'}" data-i="${i}"><div class="num">${u ? i + 1 : '🔒'}</div><div class="grow"><b>${esc(t.name)}</b> ${mastered(t.id) ? '✅' : ''}
+        <div class="mute">${u ? `${m}% mastery · ${p.n} answered · ${p.n ? Math.round(100 * p.c / p.n) : 0}% correct` : `Master "${esc(lec.levels[i - 1].name)}" to unlock`}</div>
+        <div class="bar"><i style="width:${m}%"></i></div></div></div>`;
+    }).join('') : '<p class="mute">No levels yet.</p>');
+  $('#lectures').onclick = () => { curLec = null; map(); };
+  if ($('#mats')) $('#mats').onclick = () => materialsView(lec, map);
+  app.querySelectorAll('.lvl').forEach(e => e.onclick = () => { const i = +e.dataset.i; if (unlocked(lec, i)) quiz(lec, lec.levels[i]); });
+}
+ 
+function quiz(lec, t, last, again) {
+  hud();
+  const q = again || pick(t, last), m = Math.round(mastery(t.id) * 100);
+  let h = `<div class="card"><div class="mute">${esc(lec.name)} › ${esc(t.name)} · mastery ${m}% <span class="tag">${['', 'Easy', 'Medium', 'Hard'][q.d]}</span></div>
+    <div class="bar"><i style="width:${m}%"></i></div><p><b>${esc(q.prompt)}</b></p>${q.code ? `<pre>${esc(q.code)}</pre>` : ''}`;
+  h += q.type === 'mcq'
+    ? q.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')
+    : `<input type="text" id="gap" placeholder="Type your answer" autocomplete="off"><div class="row"><button class="p" id="sub">Check</button></div>`;
+  app.innerHTML = h + `<div id="fb"></div><div class="row"><button id="back">Back to levels</button>${lec.materials && lec.materials.length ? '<button id="mat">📚 Review material</button>' : ''}</div></div>`;
+  $('#back').onclick = () => { curLec = lec.id; map(); };
+  if ($('#mat')) $('#mat').onclick = () => materialsView(lec, () => quiz(lec, t, last, q)); // returns to the same question
+  const t0 = Date.now();
+  let fin = false;
+  const done = v => {
+    if (fin) return; fin = true;
+    if ($('#mat')) $('#mat').remove(); // no detour after answering
+    const was = mastered(t.id), ok = grade(q, v), dr = record(t, q, ok, Date.now() - t0, lec), now = mastered(t.id);
+    if (q.type === 'mcq') app.querySelectorAll('.opt').forEach((b, i) => { b.disabled = true; if (i === q.answer) b.classList.add('ok'); else if (i === v) b.classList.add('bad'); });
+    else { $('#gap').disabled = true; $('#sub').disabled = true; }
+    const nxt = lec.levels[lec.levels.indexOf(t) + 1];
+    const up = !was && now ? (nxt ? '<p class="fb ok">Level mastered. The next level is unlocked.</p>' : '<p class="fb ok">Final level of this lecture mastered.</p>') : '';
+    $('#fb').innerHTML = `<p class="fb ${ok ? 'ok' : 'bad'}">${ok ? 'Correct!' : 'Not quite.'} <span class="mute">${dr >= 0 ? '+' : ''}${dr} rating${ok ? ` · +${CFG.XP[q.d]} XP` : ''}</span></p>
+      <p>${esc(q.why)}${!ok && q.type === 'gap' ? ` <i>Accepted: ${esc(q.accept[0])}</i>` : ''}</p>${up}<div class="row"><button class="p" id="nx">Next question</button></div>`;
+    $('#nx').onclick = () => quiz(lec, t, q.id); $('#nx').focus(); hud();
+  };
+  if (q.type === 'mcq') app.querySelectorAll('.opt').forEach(b => b.onclick = () => done(+b.dataset.i));
+  else { $('#sub').onclick = () => done($('#gap').value); $('#gap').onkeydown = e => { if (e.key === 'Enter') done($('#gap').value); }; $('#gap').focus(); }
+}
+ 
+
+// Student: show the participant code, or continue as an existing participant.
+function profile() {
+  app.innerHTML = `<div class="card"><b>Your participant code</b><p style="font-size:1.4rem;letter-spacing:.08em;font-weight:700">${fmt(st.code)}</p>
+    <p class="mute">Write it down. It lets you continue on another device or after clearing your browser. It contains no personal information.</p>
+    <b>Continue as an existing participant</b><br><br><input type="text" id="oc" placeholder="XXXX-XXXX-XXXX" autocomplete="off">
+    <div class="row"><button class="p" id="uc">Load progress</button><button id="back">Back</button></div><p id="msg" class="mute"></p></div>`;
+  $('#back').onclick = map;
+  $('#uc').onclick = async () => {
+    const code = $('#oc').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 12) return say('A code has 12 letters and digits.');
+    const {data, error} = await db.rpc('load_student', {p_code: code});
+    if (error) return say('Could not reach the database: ' + error.message);
+    if (!data) return say('Code not found.');
+    st.code = code; applyRemote(data); map();
+  };
+}
+ 
+
+ 
