@@ -19,6 +19,7 @@ public/                       the website itself (this folder is what Cloudflare
     teacher-lectures.js         lecture list (reorder, add slides, reset, delete) + material management
     teacher-generate.js         saving lectures; slides > outline > questions > review > publish
     main.js                     startup (must load last)
+public/_routes.json           tells Cloudflare to run the function ONLY for /api/*, so student page loads stay free and unmetered
 functions/api/generate.js    the AI proxy, served at /api/generate (keeps the OpenRouter key on the server)
 sql/                          database setup, run once in Supabase (setup, migrate_lessons, fix_grants)
 ```
