@@ -1,32 +1,32 @@
-// Netlify Function: forwards requests to OpenRouter so the API key never reaches the browser.
-// The browser extracts the slide text itself (pdf.js), so this function never sees a PDF:
-// requests are small and the model has nothing to parse, which is what makes it fast.
+// Cloudflare Pages Function: POST /api/generate. Forwards requests to OpenRouter so the API key never
+// reaches the browser. The browser extracts the slide text itself (pdf.js), so this function never sees a PDF.
 //
-// Env vars (Netlify > Manage > Environment variables):
-//   OPENROUTER_API_KEY    (required)  free key from openrouter.ai/keys
-//   OPENROUTER_MODEL      (recommended) ONE fixed free, non-reasoning model, e.g. copy an id ending in ":free"
-//                         from openrouter.ai/models. Default openrouter/free picks a random model (slow/unpredictable).
+// Settings (Cloudflare dashboard > your Pages project > Settings > Variables and Secrets):
+//   OPENROUTER_API_KEY    (required, store as a Secret)  free key from openrouter.ai/keys
+//   OPENROUTER_MODEL      (recommended) ONE fixed free, non-reasoning model, e.g. an id ending in ":free"
+//                         from openrouter.ai/models. The default openrouter/free picks a random model.
 //   OPENROUTER_FALLBACKS  (optional)  comma-separated model ids to try if the first one is busy
-//   SUPABASE_URL + SUPABASE_ANON_KEY  (when the database is used) requests must carry a signed-in
-//                         teacher's token; the passcode below is then ignored
-//   TEACHER_PASS          (optional)  without Supabase: requests must include this passcode
+//   SUPABASE_URL, SUPABASE_ANON_KEY   requests must carry a signed-in teacher's token (sign-ups are disabled,
+//                         so every valid user is a teacher). If they are missing, TEACHER_PASS is used instead.
+//   TEACHER_PASS          (optional)  passcode fallback when Supabase is not configured
+//   TIMEOUT_MS            (optional)  how long to wait for the AI, default 45000 (Cloudflare itself has no
+//                         limit on how long a request may wait, but the proxy gives up after about 100 s)
+//
 // Requests also carry `language` (e.g. Python) and `notes` from the lesson; they are put into the prompts.
-//   TIMEOUT_MS            (optional)  default 8500, just under Netlify's 10 s limit
 //
 // Actions (POST JSON):
 //   outline   { lecture, total, text, lang }                        -> { topics: [{ name, summary, from, to }] }  (2-5)
-//   questions { lecture, topic, scope, count, avoid, text, lang }   -> { questions: [...] }                       (count max 5)
- 
-const MIN_TOPICS = 2, MAX_TOPICS = 5, MAX_COUNT = 5;
- 
-const reply = (code, obj) => ({
-  statusCode: code,
+//   questions { lecture, topic, scope, count, avoid, text, lang }   -> { questions: [...] }                       (count max 8)
+
+const MIN_TOPICS = 2, MAX_TOPICS = 5, MAX_COUNT = 8;
+
+const reply = (code, obj) => new Response(typeof obj === 'string' ? obj : JSON.stringify(obj), {
+  status: code,
   headers: { 'Content-Type': 'application/json' },
-  body: typeof obj === 'string' ? obj : JSON.stringify(obj),
 });
- 
+
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
- 
+
 // Free models often wrap JSON in markdown fences, <think> blocks or a sentence of chatter.
 function extractJSON(text) {
   text = (text || '')
@@ -40,32 +40,31 @@ function extractJSON(text) {
   }
   return JSON.parse(text);
 }
- 
+
 // Teacher check: a valid Supabase session token (sign-ups are disabled, so every valid user is the teacher),
 // or the shared passcode when no database is configured.
-async function authorised(event, b) {
-  const url = process.env.SUPABASE_URL, anon = process.env.SUPABASE_ANON_KEY;
+async function authorised(request, env, b) {
+  const url = env.SUPABASE_URL, anon = env.SUPABASE_ANON_KEY;
   if (url && anon) {
-    const token = String(event.headers?.authorization || event.headers?.Authorization || '').replace(/^Bearer\s+/i, '');
+    const token = String(request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     if (!token) return false;
     try {
       const r = await fetch(`${url}/auth/v1/user`, { headers: { apikey: anon, Authorization: `Bearer ${token}` } });
       return r.ok;
     } catch { return false; }
   }
-  return !process.env.TEACHER_PASS || b.pass === process.env.TEACHER_PASS;
+  return !env.TEACHER_PASS || b.pass === env.TEACHER_PASS;
 }
- 
-exports.handler = async (event) => {
+
+export async function onRequestPost({ request, env }) {
   const t0 = Date.now();
-  if (event.httpMethod !== 'POST') return reply(405, { error: 'POST only' });
-  const key = process.env.OPENROUTER_API_KEY;
+  const key = env.OPENROUTER_API_KEY;
   if (!key) return reply(500, { error: 'OPENROUTER_API_KEY is not set on the server' });
- 
+
   let b;
-  try { b = JSON.parse(event.body || '{}'); } catch { return reply(400, { error: 'Bad JSON' }); }
-  if (!(await authorised(event, b))) return reply(401, { error: 'Not authorised (sign in as the teacher, or wrong passcode).' });
- 
+  try { b = await request.json(); } catch { return reply(400, { error: 'Bad JSON' }); }
+  if (!(await authorised(request, env, b))) return reply(401, { error: 'Not authorised (sign in as the teacher, or wrong passcode).' });
+
   const lang = b.lang || 'English';
   // The lesson's language and the teacher's notes shape every prompt.
   const language = String(b.language || 'C').replace(/[^\w+#. -]/g, '').slice(0, 40) || 'C';
@@ -81,7 +80,7 @@ exports.handler = async (event) => {
   const slides = String(b.text || '').slice(0, 20000);
   if (!slides) return reply(400, { error: 'Missing slide text' });
   let prompt, maxTokens;
- 
+
   if (b.action === 'outline') {
     const total = clamp(parseInt(b.total, 10) || 1, 1, 500);
     prompt = `You are helping build an adaptive introductory programming course in ${language} for first/second-year university students. ${extra}
@@ -91,7 +90,7 @@ For each sub-level give the slides it is based on as "from" and "to" (whole numb
 Return raw JSON only (no markdown fences):
 {"topics":[{"name":"short sub-level title","summary":"one sentence naming the content this sub-level covers","from":1,"to":6}]}
 Write in ${lang}.
- 
+
 SLIDES:
 ${slides}`;
     maxTokens = 2000;
@@ -110,18 +109,18 @@ ${avoid.length ? `Do NOT repeat or closely paraphrase these existing questions:\
  {"type":"gap","difficulty":2,"prompt":"...","code":"C snippet containing ____ where the student types a short token","answer":["accepted answer","alternative spelling"],"explanation":"..."}
 ]}
 Rules: mcq has exactly 4 options and "answer" is the zero-based index of the correct one. A gap blank must have one short, unambiguous answer. Every code snippet must be valid, correct ${language}. ${extra} Write in ${lang}.
- 
+
 SLIDES:
 ${slides}`;
-    maxTokens = 4000;
+    maxTokens = Math.min(8000, 800 + count * 800); // room for the questions, with a ceiling
   } else return reply(400, { error: 'Unknown action' });
- 
-  const model = process.env.OPENROUTER_MODEL || 'openrouter/free';
-  const fallbacks = (process.env.OPENROUTER_FALLBACKS || '').split(',').map(s => s.trim()).filter(Boolean);
+
+  const model = env.OPENROUTER_MODEL || 'openrouter/free';
+  const fallbacks = (env.OPENROUTER_FALLBACKS || '').split(',').map(s => s.trim()).filter(Boolean);
   const ctrl = new AbortController();
-  const limit = parseInt(process.env.TIMEOUT_MS, 10) || 8500;
+  const limit = parseInt(env.TIMEOUT_MS, 10) || 45000;
   const timer = setTimeout(() => ctrl.abort(), Math.max(1500, limit - (Date.now() - t0))); // the sign-in check counts against the limit
- 
+
   try {
     const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
@@ -129,7 +128,7 @@ ${slides}`;
       headers: {
         'Authorization': `Bearer ${key}`,
         'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://c-quest.netlify.app',
+        'HTTP-Referer': new URL(request.url).origin,
         'X-Title': 'C Quest',
       },
       body: JSON.stringify({
@@ -141,11 +140,11 @@ ${slides}`;
         temperature: 0.7,
       }),
     });
- 
+
     const j = await r.json();
     if (!r.ok) return reply(r.status, { error: (j.error && j.error.message) || 'OpenRouter error' });
     if (j.error) return reply(502, { error: j.error.message || 'OpenRouter error' }); // errors can arrive with HTTP 200
- 
+
     const choice = j.choices?.[0];
     const who = `${j.model || model}, finish: ${choice?.finish_reason || 'unknown'}`;
     const raw = choice?.message?.content;
@@ -154,7 +153,7 @@ ${slides}`;
     let parsed;
     try { parsed = extractJSON(raw); }
     catch { return reply(502, { error: `The AI returned incomplete or invalid JSON (${who}).` }); }
- 
+
     if (b.action === 'outline') {
       if (!Array.isArray(parsed.topics) || !parsed.topics.length) return reply(502, { error: 'The AI returned no sub-levels.' });
       parsed.topics = parsed.topics.slice(0, MAX_TOPICS).map(t => ({
@@ -174,5 +173,4 @@ ${slides}`;
   } finally {
     clearTimeout(timer);
   }
-};
- 
+}

@@ -12,12 +12,12 @@ const CFG = {
   MIN_N: 6,                    // minimum answers in a level before it can count as mastered
   XP: {1: 10, 2: 20, 3: 30},   // XP for a correct answer by difficulty
   PER_LEVEL: 8,                // questions to generate per level
-  BATCH: 4,                    // questions per AI request (keep small to stay under the time limit)
+  BATCH: 4,                    // questions per AI request (the server allows up to 8; fewer, bigger requests save OpenRouter's daily quota)
   RETRIES: 3,                  // attempts per AI request
   LANG: 'English',             // language requested from the AI
   SUPABASE_URL: 'https://gfpjampohdicxzotwyom.supabase.co',            
   SUPABASE_KEY: 'sb_publishable_RR6SyFCiCXVOodnRCfEV6Q_ripXbC1b',
-  API: '/.netlify/functions/generate',
+  API: '/api/generate',
   KEY: 'cquest.v1',
   DRAFT: 'cquest.draft'
 };
