@@ -107,13 +107,14 @@ async function profile() {
     app.innerHTML = `<div class="card"><b>Student account</b>
       <p>Signed in as <b>${esc(user.email)}</b></p>
       <div class="row"><button class="p" id="sout">Sign out</button><button id="back">Back</button></div>
-      <p id="msg" class="mute"></p></div>`;
+      <p id="msg" class="mute"></p></div>` + renderAchievementsHtml();
     $('#back').onclick = map;
     $('#sout').onclick = async () => {
       await db.auth.signOut();
       st = fresh(); save();
       profile();
     };
+    bindClaimButtons(profile);
     return;
   }
   app.innerHTML = `<div class="card"><b>Student sign-in</b>
@@ -143,6 +144,5 @@ async function profile() {
   };
 }
 
- 
 
  

@@ -59,3 +59,9 @@ button.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,var
 .menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:.5rem .7rem;border-radius:6px}
 .menu button:hover{background:var(--bg)}
 .menu hr{border:0;border-top:1px solid var(--line);margin:.3rem 0}
+.ach-head{display:flex;gap:.75rem;align-items:center;margin-bottom:.35rem}
+.ach-icon{font-size:1.5rem;width:2.2rem;text-align:center}
+.ach-stars{font-size:1.15rem;letter-spacing:.1rem;white-space:nowrap}
+.star-on{color:#f59e0b}
+.star-off{color:var(--lock);opacity:.45}
+.claim-btn{padding:.3rem .65rem;font-size:.85rem}

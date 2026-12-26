@@ -31,6 +31,17 @@ function record(t, q, ok, ms, lec) {
   p.n++; if (ok) p.c++;
   p.seen[q.id] = (p.seen[q.id] || 0) + 1;
   if (ok) st.xp += CFG.XP[q.d];
+
+st.stats = st.stats || {hardOk: 0, curRun: 0, bestRun: 0, bestRating: CFG.START};
+if (ok) {
+  if (q.d === 3) st.stats.hardOk++;
+  st.stats.curRun++;
+  if (st.stats.curRun > st.stats.bestRun) st.stats.bestRun = st.stats.curRun;
+} else {
+  st.stats.curRun = 0;
+}
+if (p.r > st.stats.bestRating) st.stats.bestRating = Math.round(p.r);
+
   if (st.last !== day(0)) { st.streak = st.last === day(-1) ? st.streak + 1 : 1; st.last = day(0); }
   save();
   if (db) st.queue.push({p_code: st.code, p_level: t.id, p_question: q.id, p_correct: ok, p_diff: q.d, p_ms: Math.round(ms),
