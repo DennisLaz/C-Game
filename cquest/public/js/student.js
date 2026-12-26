@@ -100,20 +100,48 @@ function quiz(lec, t, last, again) {
  
 
 // Student: show the participant code, or continue as an existing participant.
-function profile() {
-  app.innerHTML = `<div class="card"><b>Your participant code</b><p style="font-size:1.4rem;letter-spacing:.08em;font-weight:700">${fmt(st.code)}</p>
-    <p class="mute">Write it down. It lets you continue on another device or after clearing your browser. It contains no personal information.</p>
-    <b>Continue as an existing participant</b><br><br><input type="text" id="oc" placeholder="XXXX-XXXX-XXXX" autocomplete="off">
-    <div class="row"><button class="p" id="uc">Load progress</button><button id="back">Back</button></div><p id="msg" class="mute"></p></div>`;
-  $('#back').onclick = map;
-  $('#uc').onclick = async () => {
-    const code = $('#oc').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length !== 12) return say('A code has 12 letters and digits.');
-    const {data, error} = await db.rpc('load_student', {p_code: code});
-    if (error) return say('Could not reach the database: ' + error.message);
-    if (!data) return say('Code not found.');
-    st.code = code; applyRemote(data); map();
+async function profile() {
+  const {data} = await db.auth.getSession();
+  const user = data.session && data.session.user;
+  if (user) {
+    app.innerHTML = `<div class="card"><b>Student account</b>
+      <p>Signed in as <b>${esc(user.email)}</b></p>
+      <div class="row"><button class="p" id="sout">Sign out</button><button id="back">Back</button></div>
+      <p id="msg" class="mute"></p></div>`;
+    $('#back').onclick = map;
+    $('#sout').onclick = async () => {
+      await db.auth.signOut();
+      st = fresh(); save();
+      profile();
+    };
+    return;
+  }
+  app.innerHTML = `<div class="card"><b>Student sign-in</b>
+    <p class="mute">Create an account or sign in to save your progress.</p>
+    <input type="text" id="sem" placeholder="Email" autocomplete="username"><br><br>
+    <input type="password" id="spw" placeholder="Password (min 6 characters)" autocomplete="current-password">
+    <div class="row"><button class="p" id="slogin">Sign in</button><button id="ssignup">Create account</button></div>
+    <p id="msg" class="mute"></p></div>`;
+  $('#slogin').onclick = async () => {
+    const {data: res, error} = await db.auth.signInWithPassword({email: $('#sem').value.trim(), password: $('#spw').value});
+    if (error) return say(error.message);
+    const code = res.user.user_metadata && res.user.user_metadata.student_code;
+    if (code) { st.code = code; save(); await syncDown(); }
+    map();
   };
+  $('#ssignup').onclick = async () => {
+    const code = newCode();
+    const {data: res, error} = await db.auth.signUp({
+      email: $('#sem').value.trim(),
+      password: $('#spw').value,
+      options: {data: {student_code: code}}
+    });
+    if (error) return say(error.message);
+    st = fresh(); st.code = code; save();
+    if (res.session) { await syncDown(); map(); }
+    else say('Account created! Check your email to confirm, then sign in.');
+  };
+}
 }
  
 
