@@ -3,6 +3,7 @@
 // Plain script 7 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
+
 const hud = () => $('#stats').innerHTML =
   `<span class="tip" tabindex="0" data-tip="Daily streak: answer at least one question every day to keep it going. Miss a day and it starts again.">🔥 ${liveStreak()}</span>` +
   `<span class="tip" tabindex="0" data-tip="Total XP: ${CFG.XP[1]} / ${CFG.XP[2]} / ${CFG.XP[3]} points for each correct easy / medium / hard answer, across all lessons.">⭐ ${st.xp} XP</span>`;
