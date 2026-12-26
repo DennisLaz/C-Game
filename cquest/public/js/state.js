@@ -1,6 +1,6 @@
 // C Quest · js/state.js
 // Shared state (progress, open lesson, draft) and the database client.
-// Plain script 3 of 14. Scripts share one scope and are loaded by index.html in this order,
+// Plain script 4 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
 /* ============ state ============ */

@@ -9,16 +9,16 @@
 //   SUPABASE_URL, SUPABASE_ANON_KEY   requests must carry a signed-in teacher's token (sign-ups are disabled,
 //                         so every valid user is a teacher). If they are missing, TEACHER_PASS is used instead.
 //   TEACHER_PASS          (optional)  passcode fallback when Supabase is not configured
-//   TIMEOUT_MS            (optional)  how long to wait for the AI, default 45000 (Cloudflare itself has no
-//                         limit on how long a request may wait, but the proxy gives up after about 100 s)
+//   TIMEOUT_MS            (optional)  how long to wait for the AI, default 80000 (Cloudflare itself has no
+//                         limit on how long a request may wait, but its proxy gives up after roughly 100 s)
 //
 // Requests also carry `language` (e.g. Python) and `notes` from the lesson; they are put into the prompts.
 //
 // Actions (POST JSON):
 //   outline   { lecture, total, text, lang }                        -> { topics: [{ name, summary, from, to }] }  (2-5)
-//   questions { lecture, topic, scope, count, avoid, text, lang }   -> { questions: [...] }                       (count max 8)
+//   questions { lecture, topic, scope, count, avoid, text, lang }   -> { questions: [...] }                       (count max 12)
 
-const MIN_TOPICS = 2, MAX_TOPICS = 5, MAX_COUNT = 8;
+const MIN_TOPICS = 2, MAX_TOPICS = 5, MAX_COUNT = 12;
 
 const reply = (code, obj) => new Response(typeof obj === 'string' ? obj : JSON.stringify(obj), {
   status: code,
@@ -97,8 +97,8 @@ ${slides}`;
   } else if (b.action === 'questions') {
     if (!b.topic) return reply(400, { error: 'Missing topic' });
     const count = clamp(parseInt(b.count, 10) || 4, 1, MAX_COUNT);
-    // Spread difficulty inside every batch: first easy, last hard, the rest medium (4 -> 1,2,2,3).
-    const diffs = Array.from({ length: count }, (_, i) => (i === 0 ? 1 : i === count - 1 && count > 2 ? 3 : 2));
+    // Spread difficulty inside every batch: about 30% easy, 50% medium, 20% hard, in that order (4 -> 1,2,2,3; 8 -> 1,1,1,2,2,2,3,3).
+    const diffs = Array.from({ length: count }, (_, i) => { const f = count > 1 ? i / (count - 1) : 0; return f < 0.3 ? 1 : f < 0.8 ? 2 : 3; });
     const avoid = (Array.isArray(b.avoid) ? b.avoid : []).slice(0, 12).map(s => String(s).slice(0, 120));
     prompt = `Using ONLY the slide text below (lecture ${lecture}), write exactly ${count} quiz questions in ${language} for the sub-level "${String(b.topic).slice(0, 80)}"${b.scope ? ` (it covers: ${String(b.scope).slice(0, 200)})` : ''}.
 Difficulties, in order: ${diffs.join(', ')}  (1 = recall, 2 = apply / predict the output, 3 = find the bug / tricky edge case).
@@ -108,7 +108,8 @@ ${avoid.length ? `Do NOT repeat or closely paraphrase these existing questions:\
  {"type":"mcq","difficulty":1,"prompt":"...","code":"optional C snippet or empty string","options":["a","b","c","d"],"answer":0,"explanation":"1-2 sentences"},
  {"type":"gap","difficulty":2,"prompt":"...","code":"C snippet containing ____ where the student types a short token","answer":["accepted answer","alternative spelling"],"explanation":"..."}
 ]}
-Rules: mcq has exactly 4 options and "answer" is the zero-based index of the correct one. A gap blank must have one short, unambiguous answer. Every code snippet must be valid, correct ${language}. ${extra} Write in ${lang}.
+Rules: mcq has exactly 4 options and "answer" is the zero-based index of the correct one. A gap blank must have one short, unambiguous answer. Every code snippet must be valid, correct ${language}. ${extra}
+Code layout: put every code snippet ONLY in the \"code\" field, never inside \"prompt\" or \"options\". Lay it out as in a code editor: real line breaks (\\n inside the JSON string), one statement per line, 4-space indentation, opening braces at the end of the line. Never put a whole program or several statements on one line. A very short expression (for example x % 3) may stay in the prompt inside backticks. Write in ${lang}.
 
 SLIDES:
 ${slides}`;
@@ -118,7 +119,7 @@ ${slides}`;
   const model = env.OPENROUTER_MODEL || 'openrouter/free';
   const fallbacks = (env.OPENROUTER_FALLBACKS || '').split(',').map(s => s.trim()).filter(Boolean);
   const ctrl = new AbortController();
-  const limit = parseInt(env.TIMEOUT_MS, 10) || 45000;
+  const limit = parseInt(env.TIMEOUT_MS, 10) || 80000;
   const timer = setTimeout(() => ctrl.abort(), Math.max(1500, limit - (Date.now() - t0))); // the sign-in check counts against the limit
 
   try {

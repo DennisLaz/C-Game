@@ -1,6 +1,6 @@
 // C Quest · js/util.js
 // Small helpers used everywhere: DOM lookup, escaping, dates, downloads, participant codes.
-// Plain script 2 of 14. Scripts share one scope and are loaded by index.html in this order,
+// Plain script 2 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
 /* ============ helpers ============ */

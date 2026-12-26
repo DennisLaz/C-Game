@@ -1,6 +1,6 @@
 // C Quest · js/teacher-slides.js
 // Teacher side: reading slide text in the browser, validating AI questions, building levels.
-// Plain script 9 of 14. Scripts share one scope and are loaded by index.html in this order,
+// Plain script 10 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
 /* ============ teacher: slide text, in the browser ============ */
@@ -29,7 +29,8 @@ function deck(slides, from, to, cap) {
 // Validate AI questions; drop malformed and duplicate ones. Ids stay unique per level.
 function clean(qs, lvl) {
   return (qs || []).map(q => {
-    const base = {d: clamp(+q.difficulty || 2, 1, 3), prompt: q.prompt, code: q.code || '', why: q.explanation || ''};
+    const n = normQ(q.prompt, q.code, (lessonById((draft && draft.lesson) || tcur) || {}).language);
+    const base = {d: clamp(+q.difficulty || 2, 1, 3), prompt: n.prompt, code: n.code, why: q.explanation || ''};
     if (q.type === 'mcq' && Array.isArray(q.options) && q.options.length >= 2 && Number.isInteger(q.answer) && q.options[q.answer] != null)
       return {...base, type: 'mcq', options: q.options.map(String), answer: q.answer};
     if (q.type === 'gap' && Array.isArray(q.answer) && q.answer.length)

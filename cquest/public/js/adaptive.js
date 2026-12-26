@@ -1,6 +1,6 @@
 // C Quest · js/adaptive.js
 // The adaptive core: mastery, level unlocking, question choice, grading and the Elo rating update.
-// Plain script 5 of 14. Scripts share one scope and are loaded by index.html in this order,
+// Plain script 6 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
 const P = id => st.p[id] || (st.p[id] = {r: CFG.START, n: 0, c: 0, seen: {}});

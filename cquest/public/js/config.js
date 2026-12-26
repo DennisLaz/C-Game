@@ -1,6 +1,6 @@
 // C Quest · js/config.js
 // Settings. The only file you normally edit to configure the app (database keys, adaptive-model constants).
-// Plain script 1 of 14. Scripts share one scope and are loaded by index.html in this order,
+// Plain script 1 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
 /* ============ CONFIG: tune the adaptive model and generation here ============ */
@@ -11,8 +11,8 @@ const CFG = {
   MASTER: 1100,                // rating needed to master a level (= comfortable with medium questions)
   MIN_N: 6,                    // minimum answers in a level before it can count as mastered
   XP: {1: 10, 2: 20, 3: 30},   // XP for a correct answer by difficulty
-  PER_LEVEL: 8,                // questions to generate per level
-  BATCH: 4,                    // questions per AI request (the server allows up to 8; fewer, bigger requests save OpenRouter's daily quota)
+  PER_LEVEL: 12,               // questions to generate per level
+  BATCH: 6,                    // questions per AI request (the server allows up to 12). Bigger = fewer requests (saves OpenRouter's daily quota) but slower each; lower it if you see timeouts
   RETRIES: 3,                  // attempts per AI request
   LANG: 'English',             // language requested from the AI
   SUPABASE_URL: 'https://gfpjampohdicxzotwyom.supabase.co',            

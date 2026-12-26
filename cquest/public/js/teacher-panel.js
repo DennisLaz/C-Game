@@ -1,6 +1,6 @@
 // C Quest · js/teacher-panel.js
 // Teacher side: the panel itself, sign-in and the answers (CSV) export.
-// Plain script 10 of 14. Scripts share one scope and are loaded by index.html in this order,
+// Plain script 11 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
 /* ============ teacher: views ============ */

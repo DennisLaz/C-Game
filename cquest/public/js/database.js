@@ -1,6 +1,6 @@
 // C Quest · js/database.js
 // Loading the course from the database and syncing a student's progress and answers (local-first).
-// Plain script 4 of 14. Scripts share one scope and are loaded by index.html in this order,
+// Plain script 5 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
 const lessonById = id => (course.lessons || []).find(l => l.id === id);

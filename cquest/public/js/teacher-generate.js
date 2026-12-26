@@ -1,6 +1,6 @@
 // C Quest · js/teacher-generate.js
 // Teacher side: saving lectures and the pipeline slides -> outline -> questions -> review -> publish.
-// Plain script 13 of 14. Scripts share one scope and are loaded by index.html in this order,
+// Plain script 14 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
 // Save one lecture (create or update) in the database; it belongs to a lesson.
@@ -106,11 +106,12 @@ async function generate() {
  
 // Step 4: the teacher checks every question, then publishes the lecture.
 function renderReview() {
+  const LANG = (lessonById(draft.lesson || tcur) || {}).language;
   $('#work').innerHTML = `<b>Review: ${esc(draft.name)}</b><p class="mute">Open a question to check the answer. Remove anything wrong or unclear, then publish.</p>` +
     draft.levels.map((l, li) => `<h4>${li + 1}. ${esc(l.name)} (${l.qs.length} questions)</h4>` + l.qs.map((q, qi) => `<div class="rv"><button data-l="${li}" data-q="${qi}">Remove</button>
-      <details><summary>[${q.type}, ${['', 'easy', 'medium', 'hard'][q.d]}] ${esc(q.prompt)}</summary>${q.code ? `<pre>${esc(q.code)}</pre>` : ''}
-      ${q.type === 'mcq' ? q.options.map((o, i) => `<div>${i === q.answer ? '✅' : '▫️'} ${esc(o)}</div>`).join('') : `<div>✅ ${q.accept.map(esc).join(' / ')}</div>`}
-      <div class="mute">${esc(q.why)}</div></details></div>`).join('')).join('') +
+      <details><summary>[${q.type}, ${['', 'easy', 'medium', 'hard'][q.d]}] ${esc(normQ(q.prompt, q.code, LANG).prompt)}</summary>${(c => c ? `<pre>${esc(c)}</pre>` : '')(normQ(q.prompt, q.code, LANG).code)}
+      ${q.type === 'mcq' ? q.options.map((o, i) => `<div>${i === q.answer ? '✅' : '▫️'} ${rich(o)}</div>`).join('') : `<div>✅ ${q.accept.map(esc).join(' / ')}</div>`}
+      <div class="mute">${rich(q.why)}</div></details></div>`).join('')).join('') +
     `<div class="row"><button class="p" id="pub">Publish lecture</button><button id="bk">Back to outline</button><button id="disc">Discard draft</button></div><p id="msg" class="mute"></p>`;
   $('#work').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { draft.levels[+b.dataset.l].qs.splice(+b.dataset.q, 1); saveDraft(); renderReview(); });
   $('#bk').onclick = () => { draft.stage = 'outline'; saveDraft(); renderOutline(); };

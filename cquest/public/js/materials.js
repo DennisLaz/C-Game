@@ -1,6 +1,6 @@
 // C Quest · js/materials.js
 // Study material as students see it (video player, code viewer, links).
-// Plain script 7 of 14. Scripts share one scope and are loaded by index.html in this order,
+// Plain script 8 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
 /* ============ study material (student side) ============ */

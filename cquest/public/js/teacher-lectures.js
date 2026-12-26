@@ -1,6 +1,6 @@
 // C Quest · js/teacher-lectures.js
 // Teacher side: the lecture list (drag to reorder, add slides, reset, delete) and study-material management.
-// Plain script 12 of 14. Scripts share one scope and are loaded by index.html in this order,
+// Plain script 13 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
 // Attach files, videos and links to a lecture.

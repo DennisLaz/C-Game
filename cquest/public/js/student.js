@@ -1,9 +1,11 @@
 // C Quest · js/student.js
 // Student screens: lessons, lectures, levels, the quiz, and the participant-code page.
-// Plain script 6 of 14. Scripts share one scope and are loaded by index.html in this order,
+// Plain script 7 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
-const hud = () => $('#stats').innerHTML = `<span>🔥 ${liveStreak()}</span><span>⭐ ${st.xp} XP</span>`;
+const hud = () => $('#stats').innerHTML =
+  `<span class="tip" tabindex="0" data-tip="Daily streak: answer at least one question every day to keep it going. Miss a day and it starts again.">🔥 ${liveStreak()}</span>` +
+  `<span class="tip" tabindex="0" data-tip="Total XP: ${CFG.XP[1]} / ${CFG.XP[2]} / ${CFG.XP[3]} points for each correct easy / medium / hard answer, across all lessons.">⭐ ${st.xp} XP</span>`;
  
 
 /* ============ student views ============ */
@@ -60,11 +62,11 @@ function lectureView(les, lec) {
  
 function quiz(lec, t, last, again) {
   hud();
-  const q = again || pick(t, last), m = Math.round(mastery(t.id) * 100);
+  const q = again || pick(t, last), m = Math.round(mastery(t.id) * 100), v = normQ(q.prompt, q.code, (lessonById(cur) || {}).language);
   let h = `<div class="card"><div class="mute">${esc(lec.name)} › ${esc(t.name)} · mastery ${m}% <span class="tag">${['', 'Easy', 'Medium', 'Hard'][q.d]}</span></div>
-    <div class="bar"><i style="width:${m}%"></i></div><p><b>${esc(q.prompt)}</b></p>${q.code ? `<pre>${esc(q.code)}</pre>` : ''}`;
+    <div class="bar"><i style="width:${m}%"></i></div><div class="q">${rich(v.prompt)}</div>${v.code ? `<pre>${esc(v.code)}</pre>` : ''}`;
   h += q.type === 'mcq'
-    ? q.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')
+    ? q.options.map((o, i) => `<button class="opt" data-i="${i}">${rich(o)}</button>`).join('')
     : `<input type="text" id="gap" placeholder="Type your answer" autocomplete="off"><div class="row"><button class="p" id="sub">Check</button></div>`;
   app.innerHTML = h + `<div id="fb"></div><div class="row"><button id="back">Back to levels</button>${lec.materials && lec.materials.length ? '<button id="mat">📚 Review material</button>' : ''}</div></div>`;
   $('#back').onclick = () => { curLec = lec.id; map(); };
@@ -80,7 +82,7 @@ function quiz(lec, t, last, again) {
     const nxt = lec.levels[lec.levels.indexOf(t) + 1];
     const up = !was && now ? (nxt ? '<p class="fb ok">Level mastered. The next level is unlocked.</p>' : '<p class="fb ok">Final level of this lecture mastered.</p>') : '';
     $('#fb').innerHTML = `<p class="fb ${ok ? 'ok' : 'bad'}">${ok ? 'Correct!' : 'Not quite.'} <span class="mute">${dr >= 0 ? '+' : ''}${dr} rating${ok ? ` · +${CFG.XP[q.d]} XP` : ''}</span></p>
-      <p>${esc(q.why)}${!ok && q.type === 'gap' ? ` <i>Accepted: ${esc(q.accept[0])}</i>` : ''}</p>${up}<div class="row"><button class="p" id="nx">Next question</button></div>`;
+      <p>${rich(q.why)}${!ok && q.type === 'gap' ? ` <i>Accepted: ${esc(q.accept[0])}</i>` : ''}</p>${up}<div class="row"><button class="p" id="nx">Next question</button></div>`;
     $('#nx').onclick = () => quiz(lec, t, q.id); $('#nx').focus(); hud();
   };
   if (q.type === 'mcq') app.querySelectorAll('.opt').forEach(b => b.onclick = () => done(+b.dataset.i));

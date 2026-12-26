@@ -1,6 +1,6 @@
 // C Quest · js/teacher-lessons.js
 // Teacher side: choosing, creating, editing and deleting lessons.
-// Plain script 11 of 14. Scripts share one scope and are loaded by index.html in this order,
+// Plain script 12 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
 // The teacher's own lessons: pick one, create, edit or delete. Everything below the bar acts on the picked lesson.

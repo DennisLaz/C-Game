@@ -7,6 +7,7 @@ public/                       the website itself (this folder is what Cloudflare
   js/
     config.js                   settings: Supabase URL and key, adaptive-model constants   <- edit this first
     util.js                     small helpers (DOM lookup, escaping, dates, downloads, participant code)
+  format.js                   how code and text are shown: one-line code laid out over lines, `inline code`, code frames
     state.js                    shared state + the database client
     database.js                 loading the course; syncing progress and answers (local-first)
     adaptive.js                 mastery, unlocking, question choice, grading, Elo update
@@ -31,7 +32,7 @@ files listed before it. Functions are only *called* later (after everything has 
 use functions from any file. If you add a new file, add its `<script>` line in `index.html` before `main.js`.
 
 ## Where to change things
-- Database keys, mastery speed (K, MASTER, MIN_N), questions per level: `public/js/config.js`
+- Database keys, mastery speed (K, MASTER, MIN_N), questions per level (PER_LEVEL) and per AI request (BATCH): `public/js/config.js`
 - Looks: `public/css/style.css`
 - What students see: `public/js/student.js`, `public/js/materials.js`
 - Elo / adaptation logic: `public/js/adaptive.js`
@@ -47,6 +48,6 @@ If something breaks after a deploy and the page looks like the old version, hard
 3. Build settings: framework preset **None**, build command **empty**, build output directory **public**.
 4. After the project exists: Settings > Variables and Secrets > add (Production):
    `OPENROUTER_API_KEY` (as a Secret), `OPENROUTER_MODEL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
-   optionally `OPENROUTER_FALLBACKS` and `TIMEOUT_MS`. Then redeploy (Deployments > the latest > Retry),
+   optionally `OPENROUTER_FALLBACKS` and `TIMEOUT_MS` (default 80000 ms). Then redeploy (Deployments > the latest > Retry),
    because variables only apply to new deployments.
 5. Open the `*.pages.dev` address and test: sign in as teacher, analyse a PDF, generate questions.

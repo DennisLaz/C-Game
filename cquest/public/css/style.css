@@ -36,3 +36,11 @@ input[type=number]{width:5rem}
 summary{cursor:pointer}
 select,textarea{font:inherit;padding:.5rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 a.btn{display:inline-block;text-decoration:none;font:inherit;padding:.55rem 1rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.q{font-weight:700;margin:.9rem 0;white-space:pre-wrap}
+.q pre,.q code{font-weight:400}
+code{font:.9em ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 .25rem}
+pre code{border:0;padding:0;background:none;font-size:inherit}
+.tip{position:relative;cursor:help;outline:none}
+.tip::after{content:attr(data-tip);position:absolute;left:0;top:140%;width:15rem;max-width:80vw;padding:.5rem .65rem;border-radius:8px;background:var(--ink);color:var(--bg);font:400 .8rem/1.4 system-ui,sans-serif;opacity:0;pointer-events:none;transition:opacity .15s;z-index:20;white-space:normal}
+.tip:last-child::after{left:auto;right:0}
+.tip:hover::after,.tip:focus::after{opacity:1}

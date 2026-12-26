@@ -1,6 +1,6 @@
 // C Quest · js/main.js
 // Startup. Must load last.
-// Plain script 14 of 14. Scripts share one scope and are loaded by index.html in this order,
+// Plain script 15 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
 /* ============ start ============ */
