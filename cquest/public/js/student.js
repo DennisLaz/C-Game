@@ -3,10 +3,16 @@
 // Plain script 7 of 15. Scripts share one scope and are loaded by index.html in this order,
 // so this file may rely on the files before it. See README.md.
 
-const hud = () => $('#stats').innerHTML =
-  `<span class="tip" tabindex="0" data-tip="Daily streak: answer at least one question every day to keep it going. Miss a day and it starts again.">🔥 ${liveStreak()}</span>` +
-  `<span class="tip" tabindex="0" data-tip="Total XP: ${CFG.XP[1]} / ${CFG.XP[2]} / ${CFG.XP[3]} points for each correct easy / medium / hard answer, across all lessons.">⭐ ${st.xp} XP</span>`;
- 
+const hud = () => {
+  const info = getLevelInfo(st.xp || 0);
+  const rankTip = info.max
+    ? `${info.title} (Max Level) · ${st.xp || 0} total XP. Click to view achievements.`
+    : `${info.title} · ${info.cur} / ${info.need} XP to Lv. ${info.lvl + 1} (${st.xp || 0} total XP). Click to view achievements.`;
+  $('#stats').innerHTML =
+    `<span class="tip" tabindex="0" style="cursor:pointer" data-tip="Daily streak: answer at least one question every day to keep it going. Miss a day and it starts again. Click to view achievements.">🔥 ${liveStreak()}</span>` +
+    `<span class="tip" tabindex="0" style="cursor:pointer" data-tip="${esc(rankTip)}">Lv. ${info.lvl} · ${esc(info.title)}</span>`;
+  $('#stats').querySelectorAll('.tip').forEach(el => el.onclick = profile);
+};
 
 /* ============ student views ============ */
 function map() {

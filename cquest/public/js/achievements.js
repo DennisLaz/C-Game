@@ -57,7 +57,6 @@ function getAchievements() {
     {id: 'hard', icon: '🔥', name: 'Hard-Mode Specialist', desc: 'Answer hard questions correctly.', val: s.hardOk || 0, tiers: [20, 50, 100], rewards: [100, 250, 500]},
     {id: 'sharp', icon: '🎯', name: 'Sharp Shooter', desc: 'Best consecutive correct answer streak.', val: s.bestRun || 0, tiers: [5, 15, 30], rewards: [50, 150, 300]},
     {id: 'streak', icon: '📅', name: 'Daily Streak', desc: 'Keep answering at least one question daily.', val: liveStreak(), tiers: [3, 7, 30], rewards: [50, 150, 500]},
-    {id: 'xp', icon: '⭐', name: 'XP Collector', desc: 'Total XP earned across all lessons.', val: st.xp || 0, tiers: [500, 2000, 5000], rewards: [100, 250, 500]},
     {id: 'lec', icon: '📚', name: 'Lecture Sweeper', desc: 'Master every level in a lecture.', val: lecturesDone, tiers: [1, 3, 5], rewards: [100, 250, 500]},
     {id: 'track', icon: '🏆', name: 'Course Finisher', desc: 'Master all lectures in a full lesson.', val: lessonsDone, tiers: [1, 2, 3], rewards: [200, 400, 800]},
     {id: 'elo', icon: '📈', name: 'High-Rating Peak', desc: 'Highest Elo rating reached in any level.', val: peak, tiers: [1150, 1200, 1300], rewards: [75, 150, 300]}
