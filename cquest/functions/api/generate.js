@@ -109,7 +109,7 @@ ${avoid.length ? `Do NOT repeat or closely paraphrase these existing questions:\
  {"type":"gap","difficulty":2,"prompt":"...","code":"C snippet containing ____ where the student types a short token","answer":["accepted answer","alternative spelling"],"explanation":"..."}
 ]}
 Rules: mcq has exactly 4 options and "answer" is the zero-based index of the correct one. A gap blank must have one short, unambiguous answer. Every code snippet must be valid, correct ${language}. ${extra}
-Code layout: put every code snippet ONLY in the \"code\" field, never inside \"prompt\" or \"options\". Lay it out as in a code editor: real line breaks (\\n inside the JSON string), one statement per line, 4-space indentation, opening braces at the end of the line. Never put a whole program or several statements on one line. A very short expression (for example x % 3) may stay in the prompt inside backticks. Write in ${lang}.
+Code layout: put every code snippet ONLY in the \"code\" field, never inside \"prompt\" or \"options\". Lay it out as in a code editor: real line breaks (\\n inside the JSON string), one statement per line, 4-space indentation, opening braces at the end of the line. Never repeat the code inside the prompt, not even in \`\`\` fences: it must appear once, in the \"code\" field. Never put a whole program or several statements on one line. A very short expression (for example x % 3) may stay in the prompt inside backticks. Write in ${lang}.
 
 SLIDES:
 ${slides}`;

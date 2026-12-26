@@ -68,10 +68,23 @@ function prettyCode(code, language) {
 const INLINE_CODE = /^([\s\S]*?[?:.])\s+((?:#include|int|long|short|char|float|double|void|unsigned|const|if|for|while|do|switch|return|printf|scanf)\b[\s\S]*[;}])\s*$/;
 
 // One place that tidies a question's prompt and code before it is stored or shown.
+const FENCE = /```[\w+#-]*\n?([\s\S]*?)```/g;
+const squash = x => x.replace(/\s+/g, '');
+// Finds `code` at the very END of some text, however its spaces and line breaks were laid out.
+const trailingCopy = code => new RegExp('\\s*' + [...squash(code)].map(ch => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*') + '\\s*$');
+
 function normQ(prompt, code, language) {
   prompt = String(prompt || ''); code = String(code || '');
   // models sometimes double-escape line breaks, so they arrive as the two characters \ and n
   if (!code.includes('\n') && code.includes('\\n')) code = code.replace(/\\n/g, '\n').replace(/\\t/g, '    ');
+  // code written inside the question text (usually in ``` fences): it belongs in the code frame, shown once
+  const fences = [...prompt.matchAll(FENCE)];
+  if (!code.trim() && fences.length) code = fences[0][1].trim();
+  if (code.trim()) {
+    prompt = prompt.replace(FENCE, (m, c) => squash(c) === squash(code) ? '' : m);                      // a fenced copy of the code
+    if (code.includes('\n') || (code.length > 30 && /[;{]/.test(code))) prompt = prompt.replace(trailingCopy(code), ''); // a plain copy at the end
+  }
+  prompt = prompt.replace(/\n{3,}/g, '\n\n').trim();
   if (!code.trim() && BRACE_LANGS.includes(language)) {
     const m = prompt.match(INLINE_CODE);
     if (m && /[;{]/.test(m[2])) { prompt = m[1].trim(); code = m[2].trim(); }
