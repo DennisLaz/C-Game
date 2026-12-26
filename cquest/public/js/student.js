@@ -82,8 +82,17 @@ function quiz(lec, t, last, again) {
     const nxt = lec.levels[lec.levels.indexOf(t) + 1];
     const up = !was && now ? (nxt ? '<p class="fb ok">Level mastered. The next level is unlocked.</p>' : '<p class="fb ok">Final level of this lecture mastered.</p>') : '';
     $('#fb').innerHTML = `<p class="fb ${ok ? 'ok' : 'bad'}">${ok ? 'Correct!' : 'Not quite.'} <span class="mute">${dr >= 0 ? '+' : ''}${dr} rating${ok ? ` · +${CFG.XP[q.d]} XP` : ''}</span></p>
-      <p>${rich(q.why)}${!ok && q.type === 'gap' ? ` <i>Accepted: ${esc(q.accept[0])}</i>` : ''}</p>${up}<div class="row"><button class="p" id="nx">Next question</button></div>`;
+      <p>${rich(q.why)}${!ok && q.type === 'gap' ? ` <i>Accepted: ${esc(q.accept[0])}</i>` : ''}</p>${up}<div class="row"><button class="p" id="nx">Next question</button><button id="rep">Report question</button></div>`;
     $('#nx').onclick = () => quiz(lec, t, q.id); $('#nx').focus(); hud();
+    $('#rep').onclick = async () => {
+      const reason = prompt('What is wrong with this question? (e.g., typo, wrong answer, unclear)');
+      if (reason === null) return;
+      const {error} = await db.from('reports').insert({
+        code: st.code, lecture_id: lec.id, level_id: t.id, question_id: q.id, reason: reason.trim()
+      });
+      $('#rep').disabled = true;
+      $('#rep').textContent = error ? 'Report failed' : 'Reported ✓';
+    };
   };
   if (q.type === 'mcq') app.querySelectorAll('.opt').forEach(b => b.onclick = () => done(+b.dataset.i));
   else { $('#sub').onclick = () => done($('#gap').value); $('#gap').onkeydown = e => { if (e.key === 'Enter') done($('#gap').value); }; $('#gap').focus(); }

@@ -145,12 +145,16 @@ function levelsAdmin(id) {
   const LANG = (lessonById(tcur) || {}).language, total = lec.levels.reduce((n, l) => n + l.qs.length, 0);
   $('#work').innerHTML = `<p class="mute">${lec.levels.length} levels, ${total} questions. Removing levels or questions leaves the lecture and its study material as they are. A level whose last question is removed disappears too. Students' progress on a removed level is simply no longer used.</p>` +
     (lec.levels.length ? lec.levels.map((l, li) => `<div class="sub"><div class="sect-h"><b>${li + 1}. ${esc(l.name)}</b><span class="mute">${l.qs.length} questions</span><button class="danger" data-dl="${li}">Delete level</button></div>` +
-      l.qs.map((q, qi) => `<div class="rv"><button data-dq="${li}.${qi}">Remove</button>${questionDetails(q, LANG)}</div>`).join('') + '</div>').join('') +
+      l.qs.map((q, qi) => `<div class="rv"><button data-eq="${li}.${qi}">Edit</button><button data-dq="${li}.${qi}">Remove</button>${questionDetails(q, LANG)}</div>`).join('') + '</div>').join('') +
       `<div class="row"><button class="danger" id="delall">Delete ALL levels &amp; questions</button></div>`
       : '<p class="mute">This lecture has no levels. Use "Add slides" in its menu to create some.</p>') +
     `<div class="row"><button id="ldone">Done</button></div><p id="msg" class="mute"></p>`;
   $('#ldone').onclick = () => { tpage = null; target = null; teacher(); };
   $('#work').querySelectorAll('[data-dl]').forEach(b => b.onclick = () => removeLevel(id, +b.dataset.dl));
+  $('#work').querySelectorAll('[data-eq]').forEach(b => b.onclick = () => {
+    const [li, qi] = b.dataset.eq.split('.').map(Number);
+    editQuestion(id, li, qi);
+  });
   $('#work').querySelectorAll('[data-dq]').forEach(b => b.onclick = () => { const [li, qi] = b.dataset.dq.split('.').map(Number); removeQuestion(id, li, qi); });
   if ($('#delall')) $('#delall').onclick = () => removeAllLevels(id);
 }
@@ -175,4 +179,38 @@ function removeAllLevels(id) {
   const lec = realLectures().find(l => l.id === id);
   if (!confirm(`Delete ALL ${lec.levels.length} levels and their questions from "${lec.name}"? The lecture and its study material stay.`)) return;
   return saveLevels(id, []);
+}
+
+function editQuestion(id, li, qi) {
+  const lec = realLectures().find(l => l.id === id), q = lec.levels[li].qs[qi];
+  $('#work').innerHTML = `<b>Edit question</b><br><br>
+    <label class="mute">Prompt</label><textarea id="ep" rows="3" style="width:100%">${esc(q.prompt)}</textarea><br><br>
+    <label class="mute">Code (optional)</label><textarea id="ec" rows="4" style="width:100%;font-family:monospace">${esc(q.code || '')}</textarea><br><br>
+    ${q.type === 'mcq'
+      ? `<label class="mute">Options (one per line)</label><textarea id="eo" rows="4" style="width:100%">${esc(q.options.join('\n'))}</textarea><br><br>
+         <label class="mute">Correct option index (0 = first)</label><br><input type="number" id="ea" min="0" value="${q.answer}">`
+      : `<label class="mute">Accepted answers (one per line)</label><textarea id="ea" rows="3" style="width:100%">${esc(q.accept.join('\n'))}</textarea>`}
+    <br><br><label class="mute">Explanation</label><textarea id="ew" rows="2" style="width:100%">${esc(q.why || '')}</textarea>
+    <div class="row"><button class="p" id="esave">Save question</button><button id="ecancel">Cancel</button></div><p id="msg" class="mute"></p>`;
+  $('#ecancel').onclick = () => levelsAdmin(id);
+  $('#esave').onclick = () => {
+    const upd = {
+      ...q,
+      prompt: $('#ep').value.trim(),
+      code: $('#ec').value,
+      why: $('#ew').value.trim()
+    };
+    if (q.type === 'mcq') {
+      const opts = $('#eo').value.split('\n').map(x => x.trim()).filter(Boolean);
+      const ans = +$('#ea').value;
+      if (opts.length < 2 || ans < 0 || ans >= opts.length) return say('Invalid options or correct index.');
+      upd.options = opts; upd.answer = ans;
+    } else {
+      const acc = $('#ea').value.split('\n').map(x => x.trim()).filter(Boolean);
+      if (!acc.length) return say('Add at least one accepted answer.');
+      upd.accept = acc;
+    }
+    const levels = lec.levels.map((l, i) => i !== li ? l : {...l, qs: l.qs.map((x, j) => j === qi ? upd : x)});
+    saveLevels(id, levels);
+  };
 }

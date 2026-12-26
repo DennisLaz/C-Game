@@ -19,7 +19,7 @@ function pick(t, lastId) {
   return pool.map(q => ({q, s: (p.seen[q.id] || 0) * 1000 + Math.abs(CFG.DR[q.d] - target) + Math.random() * 30}))
              .sort((a, b) => a.s - b.s)[0].q;
 }
-const norm = s => String(s).toLowerCase().replace(/\s+/g, '');
+const norm = s => String(s).toLowerCase().replace(/[\s,;]+/g, '');
 const grade = (q, v) => q.type === 'mcq' ? v === q.answer : q.accept.some(a => norm(a) === norm(v));
  
 // Elo update: rating of THIS level moves against the question's difficulty rating.
