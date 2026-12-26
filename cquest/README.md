@@ -15,9 +15,9 @@ public/                       the website itself (this folder is what Cloudflare
     materials.js                study material viewer (videos, code, links)
     teacher-api.js              calls to the AI function, with retry
     teacher-slides.js           slide text from PDFs, validating AI questions, building levels
-    teacher-panel.js            teacher panel, sign-in, answers CSV export
+    teacher-panel.js            teacher panel (Lesson / Lectures / Data sections), the full pages for each task, sign-in, answers CSV
     teacher-lessons.js          choose / create / edit / delete lessons
-    teacher-lectures.js         lecture list (reorder, add slides, reset, delete) + material management
+    teacher-lectures.js         lecture list (drag to reorder, ••• menu), study-material page, levels & questions page
     teacher-generate.js         saving lectures; slides > outline > questions > review > publish
     main.js                     startup (must load last)
 public/_routes.json           tells Cloudflare to run the function ONLY for /api/*, so student page loads stay free and unmetered

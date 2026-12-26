@@ -44,3 +44,18 @@ pre code{border:0;padding:0;background:none;font-size:inherit}
 .tip::after{content:attr(data-tip);position:absolute;left:0;top:140%;width:15rem;max-width:80vw;padding:.5rem .65rem;border-radius:8px;background:var(--ink);color:var(--bg);font:400 .8rem/1.4 system-ui,sans-serif;opacity:0;pointer-events:none;transition:opacity .15s;z-index:20;white-space:normal}
 .tip:last-child::after{left:auto;right:0}
 .tip:hover::after,.tip:focus::after{opacity:1}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem}
+.sect-h{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;padding-bottom:.6rem;margin-bottom:.6rem;border-bottom:1px solid var(--line)}
+.sect-h b{font-size:1.02rem}
+.sect-h .row{margin:0}
+.banner{border-color:var(--acc)}
+.sub{border:1px solid var(--line);border-radius:10px;padding:.7rem .85rem;margin:.6rem 0}
+.sub .sect-h{margin-bottom:.4rem}
+button.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}
+.kebab{padding:.3rem .7rem;font-weight:700;letter-spacing:.08em;line-height:1}
+.menu-wrap{position:relative}
+.menu{display:none;position:absolute;right:0;top:calc(100% + .3rem);min-width:14rem;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.18);padding:.3rem;z-index:30}
+.menu.open{display:block}
+.menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:.5rem .7rem;border-radius:6px}
+.menu button:hover{background:var(--bg)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:.3rem 0}

@@ -6,10 +6,9 @@
 // Attach files, videos and links to a lecture.
 function materialsAdmin(id) {
   const lec = realLectures().find(l => l.id === id);
-  if (!lec) return work();
-  const refresh = async () => { course = await loadCourse(); lecList(); materialsAdmin(id); };
-  $('#work').innerHTML = `<b>Study material for "${esc(lec.name)}"</b>
-    <p class="mute">Students can open this before and while answering. Upload files up to 25 MB. For videos, paste a YouTube or Vimeo link. For anything bigger, add a link (for example Google Drive: set sharing to "Anyone with the link can view", otherwise students cannot open it).</p>` +
+  if (!lec) { tpage = null; return teacher(); }
+  const refresh = async () => { course = await loadCourse(); materialsAdmin(id); };
+  $('#work').innerHTML = `<p class="mute">Students can open this before and while answering. Upload files up to 25 MB. For videos, paste a YouTube or Vimeo link. For anything bigger, add a link (for example Google Drive: set sharing to "Anyone with the link can view", otherwise students cannot open it).</p>` +
     (lec.materials.length ? lec.materials.map((m, i) => `<div class="rv"><button data-x="${i}">Remove</button><span class="grow">${icon(m)} ${esc(m.title)} <span class="mute">${m.kind === 'file' ? Math.round((m.size || 0) / 1024) + ' KB' : esc(m.url)}</span></span></div>`).join('') : '<p class="mute">Nothing attached yet.</p>') + `
     <hr style="border:0;border-top:1px solid var(--line);margin:1rem 0">
     <b>Upload a file</b> <span class="mute">(PDF, code, documents...)</span><br><br>
@@ -20,7 +19,7 @@ function materialsAdmin(id) {
     <select id="mk"><option value="video">Video (YouTube or Vimeo)</option><option value="link">Other link (Google Drive, website...)</option></select><br><br>
     <input type="text" id="mlt" placeholder="Title"><br><br><input type="text" id="mu" placeholder="https://...">
     <div class="row"><button class="p" id="mlink">Add link</button><button id="mdone">Done</button></div><p id="msg" class="mute"></p>`;
-  $('#mdone').onclick = work;
+  $('#mdone').onclick = () => { tpage = null; target = null; teacher(); };
   $('#work').querySelectorAll('[data-x]').forEach(b => b.onclick = async () => {
     const m = lec.materials[+b.dataset.x];
     if (!confirm(`Remove "${m.title}"?`)) return;
@@ -50,17 +49,28 @@ function materialsAdmin(id) {
   };
 }
 
+// The "•••" menus on the lecture rows close when you click anywhere else or press Escape.
+function closeMenus() { document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open')); }
+document.addEventListener('click', closeMenus);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
+
 function lecList() {
   const L = realLectures();
   $('#lecs').innerHTML = !tcur ? '' : L.length ? L.map((l, idx) => `<div class="lec-row" data-idx="${idx}" data-id="${esc(l.id)}" style="border:1px solid var(--line);border-radius:8px;padding:.65rem .85rem;margin:.5rem 0;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;background:var(--bg);transition:border-color .15s">
     <span class="grip" title="Drag to reorder" style="cursor:grab;color:var(--mute);font-weight:700;user-select:none;padding:0 .25rem;font-size:1.1rem">⋮⋮</span>
     <span class="grow"><b>${esc(l.name)}</b> <span class="mute">· ${l.levels.length} levels, ${l.levels.reduce((n, x) => n + x.qs.length, 0)} questions, ${l.materials.length} materials</span></span>
-    <button data-m="${esc(l.id)}">Materials</button>
-    <button data-a="${esc(l.id)}">Add slides</button>
-    <button data-r="${esc(l.id)}">Reset progress</button>
-    <button data-d="${esc(l.id)}">Delete</button>
+    <span class="menu-wrap"><button class="kebab" title="Actions" aria-label="Lecture actions">•••</button>
+      <div class="menu">
+        <button data-m="${esc(l.id)}">📚 Study material</button>
+        <button data-lv="${esc(l.id)}">🧩 Levels &amp; questions</button>
+        <button data-a="${esc(l.id)}">➕ Add slides</button>
+        <hr>
+        <button data-r="${esc(l.id)}">↺ Reset my test progress</button>
+        <button class="danger" data-d="${esc(l.id)}">🗑 Delete lecture</button>
+      </div>
+    </span>
   </div>`).join('')
-    : `<p class="mute">No lectures in this lesson yet. Students see nothing from it until you add one.</p>`;
+    : `<p class="mute">No lectures in this lesson yet. Click "+ Add lecture" above. Students see nothing from this lesson until it has one.</p>`;
 
   // Drag-and-drop queue reordering via the ⋮⋮ handle
   let dragFrom = null;
@@ -99,13 +109,16 @@ function lecList() {
     };
   });
 
-  $('#lecs').querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
-    if (draft) return alert('Finish or discard the draft in progress first.');
-    materialsAdmin(b.dataset.m); $('#work').scrollIntoView({behavior: 'smooth'});
+  $('#lecs').querySelectorAll('.kebab').forEach(k => k.onclick = e => {
+    e.stopPropagation();
+    const menu = k.nextElementSibling, wasOpen = menu.classList.contains('open');
+    closeMenus(); if (!wasOpen) menu.classList.add('open');
   });
+  $('#lecs').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { target = b.dataset.m; tpage = 'materials'; teacher(); });
+  $('#lecs').querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { target = b.dataset.lv; tpage = 'levels'; teacher(); });
   $('#lecs').querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
     if (draft) return alert('Finish or discard the draft in progress first.');
-    target = b.dataset.a; work(); $('#work').scrollIntoView({behavior: 'smooth'});
+    target = b.dataset.a; tpage = 'slides'; teacher();
   });
   $('#lecs').querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
     const lec = realLectures().find(l => l.id === b.dataset.r);
@@ -120,7 +133,46 @@ function lecList() {
     const {error} = await db.from('lectures').delete().eq('id', lec.id);
     if (error) return alert('Could not delete: ' + error.message);
     if (target === lec.id) target = null;
-    course = await loadCourse(); lecList(); work();
+    course = await loadCourse(); lecList();
   });
 }
  
+
+// Look at and remove the levels and questions of a lecture. The lecture itself and its study material stay untouched.
+function levelsAdmin(id) {
+  const lec = realLectures().find(l => l.id === id);
+  if (!lec) { tpage = null; return teacher(); }
+  const LANG = (lessonById(tcur) || {}).language, total = lec.levels.reduce((n, l) => n + l.qs.length, 0);
+  $('#work').innerHTML = `<p class="mute">${lec.levels.length} levels, ${total} questions. Removing levels or questions leaves the lecture and its study material as they are. A level whose last question is removed disappears too. Students' progress on a removed level is simply no longer used.</p>` +
+    (lec.levels.length ? lec.levels.map((l, li) => `<div class="sub"><div class="sect-h"><b>${li + 1}. ${esc(l.name)}</b><span class="mute">${l.qs.length} questions</span><button class="danger" data-dl="${li}">Delete level</button></div>` +
+      l.qs.map((q, qi) => `<div class="rv"><button data-dq="${li}.${qi}">Remove</button>${questionDetails(q, LANG)}</div>`).join('') + '</div>').join('') +
+      `<div class="row"><button class="danger" id="delall">Delete ALL levels &amp; questions</button></div>`
+      : '<p class="mute">This lecture has no levels. Use "Add slides" in its menu to create some.</p>') +
+    `<div class="row"><button id="ldone">Done</button></div><p id="msg" class="mute"></p>`;
+  $('#ldone').onclick = () => { tpage = null; target = null; teacher(); };
+  $('#work').querySelectorAll('[data-dl]').forEach(b => b.onclick = () => removeLevel(id, +b.dataset.dl));
+  $('#work').querySelectorAll('[data-dq]').forEach(b => b.onclick = () => { const [li, qi] = b.dataset.dq.split('.').map(Number); removeQuestion(id, li, qi); });
+  if ($('#delall')) $('#delall').onclick = () => removeAllLevels(id);
+}
+
+async function saveLevels(id, levels) {
+  const lec = realLectures().find(l => l.id === id);
+  const err = await saveLecture({id, name: lec.name, levels, lesson: tcur, position: lec.position});
+  if (err) return say('Could not save: ' + err);
+  levelsAdmin(id);
+}
+function removeLevel(id, li) {
+  const lec = realLectures().find(l => l.id === id), lv = lec.levels[li];
+  if (!confirm(`Delete the level "${lv.name}" and its ${lv.qs.length} questions?`)) return;
+  return saveLevels(id, lec.levels.filter((_, i) => i !== li));
+}
+function removeQuestion(id, li, qi) {
+  const lec = realLectures().find(l => l.id === id);
+  const levels = lec.levels.map((l, i) => i !== li ? l : {...l, qs: l.qs.filter((_, j) => j !== qi)}).filter(l => l.qs.length);
+  return saveLevels(id, levels);
+}
+function removeAllLevels(id) {
+  const lec = realLectures().find(l => l.id === id);
+  if (!confirm(`Delete ALL ${lec.levels.length} levels and their questions from "${lec.name}"? The lecture and its study material stay.`)) return;
+  return saveLevels(id, []);
+}
