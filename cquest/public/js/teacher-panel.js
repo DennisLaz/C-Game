@@ -12,6 +12,11 @@ async function teacher() {
   if (!db) return alert('The database is not configured.');
   const {data} = await db.auth.getSession();
   if (!data.session) return loginView();
+  const role = data.session.user.app_metadata && data.session.user.app_metadata.role;
+  if (role !== 'teacher') {
+    alert('Teacher access only.');
+    return;
+  }
   myId = data.session.user.id;
   const mine = course.lessons.filter(l => l.owner === myId);
   if (draft && draft.lesson && mine.some(l => l.id === draft.lesson)) tcur = draft.lesson; // a draft in progress belongs to its lesson

@@ -143,6 +143,3 @@ async function profile() {
     else say('Account created! Check your email to confirm, then sign in.');
   };
 }
-
-
- 
