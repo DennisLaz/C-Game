@@ -11,8 +11,8 @@ const CFG = {
   MASTER: 1100,                // rating needed to master a level (= comfortable with medium questions)
   MIN_N: 6,                    // minimum answers in a level before it can count as mastered
   XP: {1: 10, 2: 20, 3: 30},   // XP for a correct answer by difficulty
-  PER_LEVEL: 12,               // questions to generate per level
-  BATCH: 6,                    // questions per AI request (the server allows up to 12). Bigger = fewer requests (saves OpenRouter's daily quota) but slower each; lower it if you see timeouts
+  PER_LEVEL: 32,             // questions per level
+  BATCH: 8,                  // questions per AI request (the server allows up to 12). Bigger = fewer requests (saves OpenRouter's daily quota) but slower each; lower it if you see timeouts
   RETRIES: 3,                  // attempts per AI request
   LANG: 'English',             // language requested from the AI
   SUPABASE_URL: 'https://gfpjampohdicxzotwyom.supabase.co',            

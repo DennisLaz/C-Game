@@ -82,6 +82,34 @@ function renderOutline() {
   if ($('#rev')) $('#rev').onclick = () => { readOutline(); draft.stage = 'review'; saveDraft(); renderReview(); };
 }
  
+// Helper: normalize a prompt so slight wording/number tweaks still match
+function normPrompt(s) {
+  return (s || '')
+    .toLowerCase()
+    .replace(/\b\d+(\.\d+)?\b/g, '#')
+    .replace(/[^a-z#\s]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Helper: reject exact and near-duplicate questions (>70% word overlap)
+function isNearDup(prompt, existingPrompts) {
+  const n = normPrompt(prompt);
+  if (!n) return true;
+  const words = new Set(n.split(' ').filter(w => w.length > 1));
+  for (const prev of existingPrompts) {
+    const p = normPrompt(prev);
+    if (n === p) return true;
+    const pWords = new Set(p.split(' ').filter(w => w.length > 1));
+    if (!words.size || !pWords.size) continue;
+    let shared = 0;
+    for (const w of words) if (pWords.has(w)) shared++;
+    const overlap = shared / Math.min(words.size, pWords.size);
+    if (overlap >= 0.7) return true;
+  }
+  return false;
+}
+
 // Step 3: generate in small batches. Only missing questions are requested, so after any failure
 // pressing the button again simply continues; everything generated so far is already saved.
 async function generate() {
@@ -91,10 +119,23 @@ async function generate() {
     for (const [i, l] of draft.levels.entries()) {
       for (let b = 0; l.qs.length < CFG.PER_LEVEL && b < CFG.PER_LEVEL; b++) {
         say(`Level ${i + 1}/${draft.levels.length} "${l.name}": ${l.qs.length}/${CFG.PER_LEVEL} questions...`);
-        const {questions} = await call({action: 'questions', lecture: draft.name, topic: l.name, scope: l.summary,
-          count: Math.min(CFG.BATCH, CFG.PER_LEVEL - l.qs.length), avoid: l.qs.slice(-12).map(q => q.prompt),
-          text: deck(draft.slides, l.from, l.to, 12000)});
-        l.qs.push(...clean(questions, l)); saveDraft();
+        const existingPrompts = l.qs.map(q => q.prompt);
+        const {questions} = await call({
+          action: 'questions',
+          lecture: draft.name,
+          topic: l.name,
+          scope: l.summary,
+          count: Math.min(CFG.BATCH, CFG.PER_LEVEL - l.qs.length),
+          avoid: existingPrompts,
+          text: deck(draft.slides, l.from, l.to, 12000)
+        });
+        const freshQs = clean(questions, l).filter(q => {
+          if (isNearDup(q.prompt, existingPrompts)) return false;
+          existingPrompts.push(q.prompt); // also catch duplicates within the same batch
+          return true;
+        });
+        l.qs.push(...freshQs);
+        saveDraft();
       }
       if (!l.qs.length) throw new Error(`No usable questions came back for "${l.name}".`);
     }

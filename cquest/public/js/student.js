@@ -50,20 +50,40 @@ function lectureList(les) {
   app.querySelectorAll('.lvl').forEach(e => e.onclick = () => { curLec = L[+e.dataset.i].id; map(); });
 }
 
+function buildFinalLevel(lec) {
+  if (!lec.levels || lec.levels.length < 2) return null;
+  let qs = lec.levels.flatMap(lv => (lv.qs || []).filter(q => q.d >= 2));
+  if (!qs.length) qs = lec.levels.flatMap(lv => lv.qs || []);
+  if (!qs.length) return null;
+  return { id: `${lec.id}:final`, name: 'Final Challenge', summary: 'Mixed medium & hard revision.', qs, isFinal: true };
+}
+
+function lectureLevelsWithFinal(lec) {
+  const f = buildFinalLevel(lec);
+  return f ? [...lec.levels, f] : lec.levels;
+}
+
 function lectureView(les, lec) {
+  const allLevels = lectureLevelsWithFinal(lec);
   app.innerHTML = `<div class="row" style="margin:0 0 .5rem"><button id="lectures">← ${esc(les.name)}</button></div>
     <div style="font-size:1.15rem;font-weight:700;margin:.2rem 0 .4rem">${esc(lec.name)}</div>
     <p class="mute">Master a level to unlock the next one. Harder questions raise your rating faster; easy ones barely move it once you are past them.</p>` +
     (lec.materials.length ? `<div class="row" style="margin:0 0 .75rem"><button id="mats">📚 Study material (${lec.materials.length})</button></div>` : '') +
-    (lec.levels.length ? lec.levels.map((t, i) => {
-      const u = unlocked(lec, i), p = P(t.id), m = Math.round(mastery(t.id) * 100);
-      return `<div class="card lvl ${u ? '' : 'locked'}" data-i="${i}"><div class="num">${u ? i + 1 : '🔒'}</div><div class="grow"><b>${esc(t.name)}</b> ${mastered(t.id) ? '✅' : ''}
-        <div class="mute">${u ? `${m}% mastery · ${p.n} answered · ${p.n ? Math.round(100 * p.c / p.n) : 0}% correct` : `Master "${esc(lec.levels[i - 1].name)}" to unlock`}</div>
+    (allLevels.length ? allLevels.map((t, i) => {
+      const u = i === 0 || allLevels.slice(0, i).every(prev => mastered(prev.id));
+      const p = P(t.id), m = Math.round(mastery(t.id) * 100);
+      const badge = t.isFinal ? ' <span class="tag">BOSS</span>' : '';
+      return `<div class="card lvl ${u ? '' : 'locked'}" data-i="${i}"><div class="num">${u ? (t.isFinal ? '🏆' : i + 1) : '🔒'}</div><div class="grow"><b>${esc(t.name)}</b>${badge} ${mastered(t.id) ? '✅' : ''}
+        <div class="mute">${u ? `${m}% mastery · ${p.n} answered · ${p.n ? Math.round(100 * p.c / p.n) : 0}% correct${t.isFinal ? ` · ${t.qs.length} Qs` : ''}` : `Master "${esc(allLevels[i - 1].name)}" to unlock`}</div>
         <div class="bar"><i style="width:${m}%"></i></div></div></div>`;
     }).join('') : '<p class="mute">No levels yet.</p>');
   $('#lectures').onclick = () => { curLec = null; map(); };
   if ($('#mats')) $('#mats').onclick = () => materialsView(lec, map);
-  app.querySelectorAll('.lvl').forEach(e => e.onclick = () => { const i = +e.dataset.i; if (unlocked(lec, i)) quiz(lec, lec.levels[i]); });
+  app.querySelectorAll('.lvl').forEach(e => e.onclick = () => {
+    const i = +e.dataset.i;
+    const u = i === 0 || allLevels.slice(0, i).every(prev => mastered(prev.id));
+    if (u) quiz(lec, allLevels[i]);
+  });
 }
  
 function quiz(lec, t, last, again) {
@@ -85,7 +105,8 @@ function quiz(lec, t, last, again) {
     const was = mastered(t.id), ok = grade(q, v), dr = record(t, q, ok, Date.now() - t0, lec), now = mastered(t.id);
     if (q.type === 'mcq') app.querySelectorAll('.opt').forEach((b, i) => { b.disabled = true; if (i === q.answer) b.classList.add('ok'); else if (i === v) b.classList.add('bad'); });
     else { $('#gap').disabled = true; $('#sub').disabled = true; }
-    const nxt = lec.levels[lec.levels.indexOf(t) + 1];
+    const allLevels = lectureLevelsWithFinal(lec);
+    const nxt = allLevels[allLevels.findIndex(x => x.id === t.id) + 1];
     const up = !was && now ? (nxt ? '<p class="fb ok">Level mastered. The next level is unlocked.</p>' : '<p class="fb ok">Final level of this lecture mastered.</p>') : '';
     $('#fb').innerHTML = `<p class="fb ${ok ? 'ok' : 'bad'}">${ok ? 'Correct!' : 'Not quite.'} <span class="mute">${dr >= 0 ? '+' : ''}${dr} rating${ok ? ` · +${CFG.XP[q.d]} XP` : ''}</span></p>
       <p>${rich(q.why)}${!ok && q.type === 'gap' ? ` <i>Accepted: ${esc(q.accept[0])}</i>` : ''}</p>${up}<div class="row"><button class="p" id="nx">Next question</button><button id="rep">Report question</button></div>`;
