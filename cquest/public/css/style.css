@@ -22,10 +22,11 @@ body {
   font: 16px/1.55 system-ui, sans-serif;
   color: var(--ink);
   min-height: 100vh;
-  /* Dark overlay + hydro-dipped marble background image */
   background:
-    linear-gradient(rgba(10, 10, 14, 0.78), rgba(10, 10, 14, 0.84)),
-    url('/img/bg.jpeg') center / cover no-repeat fixed;
+    linear-gradient(rgba(56, 178, 189, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 178, 189, 0.06) 1px, transparent 1px),
+    linear-gradient(135deg, rgba(224, 62, 112, 0.14) 0%, #09090c 48%, rgba(56, 178, 189, 0.14) 100%);
+  background-size: 36px 36px, 36px 36px, 100% 100%;
   background-attachment: fixed;
 }
 
