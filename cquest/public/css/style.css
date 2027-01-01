@@ -23,11 +23,10 @@ body{
   color:var(--ink);
   min-height:100vh;
   background:
-    radial-gradient(600px circle at 10% 12%, rgba(224,62,112,.16), transparent 55%),
-    radial-gradient(650px circle at 88% 22%, rgba(56,178,189,.16), transparent 55%),
-    radial-gradient(500px circle at 75% 88%, rgba(224,62,112,.12), transparent 60%),
-    radial-gradient(550px circle at 18% 82%, rgba(56,178,189,.11), transparent 60%),
-    linear-gradient(160deg, var(--bg), var(--bg2));
+    repeating-linear-gradient(125deg, rgba(224,62,112,.045) 0 40px, transparent 40px 110px),
+    repeating-linear-gradient(-55deg, rgba(56,178,189,.045) 0 55px, transparent 55px 140px),
+    conic-gradient(from 210deg at 30% 40%, #0d0d10, rgba(224,62,112,.14), #0d0d10, rgba(56,178,189,.14), #0d0d10),
+    var(--bg);
   background-attachment:fixed;
 }
 
