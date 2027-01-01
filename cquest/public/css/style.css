@@ -23,17 +23,11 @@ body {
   color: var(--ink);
   min-height: 100vh;
   background:
-    repeating-linear-gradient(
-      135deg,
-      rgba(56, 178, 189, 0.045) 0 28px,
-      transparent 28px 64px
-    ),
-    linear-gradient(
-      135deg,
-      rgba(56, 178, 189, 0.14) 0%,
-      #09090c 45%,
-      rgba(224, 62, 112, 0.16) 100%
-    );
+    radial-gradient(rgba(56, 178, 189, 0.18) 1.2px, transparent 1.2px),
+    radial-gradient(rgba(224, 62, 112, 0.14) 1.2px, transparent 1.2px),
+    linear-gradient(135deg, #09090c 0%, #0f1016 55%, #160d14 100%);
+  background-size: 28px 28px, 28px 28px, 100% 100%;
+  background-position: 0 0, 14px 14px, 0 0;
   background-attachment: fixed;
 }
 
