@@ -25,13 +25,24 @@ body {
   background:
     radial-gradient(rgba(56, 178, 189, 0.18) 1.2px, transparent 1.2px),
     radial-gradient(rgba(224, 62, 112, 0.14) 1.2px, transparent 1.2px),
-    linear-gradient(135deg, #09090c 0%, #0f1016 55%, #160d14 100%);
+    linear-gradient(
+      180deg,
+      rgba(56, 178, 189, 0.18) 0%,
+      #0b0d12 42%,
+      #0d0a10 62%,
+      rgba(224, 62, 112, 0.20) 100%
+    );
+  background-color: var(--bg);
   background-size: 28px 28px, 28px 28px, 100% 100%;
   background-position: 0 0, 14px 14px, 0 0;
   background-attachment: fixed;
 }
 
-main { max-width: 760px; margin: 0 auto; padding: 1rem; }
+main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 1rem 1rem;
+}
 
 /* Bordered top header box to break the monotony */
 header {
@@ -40,15 +51,23 @@ header {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
+  /* Pull out of main's 760px container to span the full viewport width */
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
+  margin-top: 0;
   margin-bottom: 1.25rem;
-  background: rgba(18, 18, 23, 0.72);
-  border: 1px solid var(--line);
-  border-top: 2px solid rgba(255, 255, 255, 0.15);
-  border-radius: var(--r);
-  padding: 0.75rem 1.25rem;
+  padding: 0.75rem max(1rem, calc(50vw - 380px + 1rem));
+  background: rgba(14, 15, 20, 0.88);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  position: sticky;
+  top: 0;
+  z-index: 25;
 }
 
 /* Single uniform accent color for brand typography */
