@@ -170,4 +170,43 @@ pre code { border: 0; padding: 0; background: none; font-size: inherit; color: v
 
 .tip { position: relative; cursor: help; outline: none; }
 .tip::after {
-  content: attr(data-tip
+  content: attr(data-tip); position: absolute; left: 0; top: 140%; width: 15rem; max-width: 80vw;
+  padding: .5rem .65rem; border-radius: 8px;
+  background: rgba(14, 14, 19, 0.98); color: var(--ink);
+  border: 1px solid rgba(56, 178, 189, 0.4);
+  font: 400 .8rem/1.4 system-ui, sans-serif;
+  opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 20; white-space: normal;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+.tip:last-child::after { left: auto; right: 0; }
+.tip:hover::after, .tip:focus::after { opacity: 1; }
+
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.sect-h { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; padding-bottom: .6rem; margin-bottom: .6rem; border-bottom: 1px solid var(--line); }
+.sect-h b { font-size: 1.02rem; }
+.sect-h .row { margin: 0; }
+.banner { border-color: var(--pink); }
+.sub { border: 1px solid var(--line); border-radius: 10px; padding: .7rem .85rem; margin: .6rem 0; background: rgba(10, 10, 14, 0.45); }
+.sub .sect-h { margin-bottom: .4rem; }
+button.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.kebab { padding: .3rem .7rem; font-weight: 700; letter-spacing: .08em; line-height: 1; }
+.menu-wrap { position: relative; }
+.menu {
+  display: none; position: absolute; right: 0; top: calc(100% + .3rem); min-width: 14rem;
+  background: rgba(18, 18, 23, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5); padding: .3rem; z-index: 30;
+}
+.menu.open { display: block; }
+.menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: .5rem .7rem; border-radius: 6px; }
+.menu button:hover { background: rgba(255, 255, 255, 0.07); }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: .3rem 0; }
+
+.ach-head { display: flex; gap: .75rem; align-items: center; margin-bottom: .35rem; }
+.ach-icon { font-size: 1.5rem; width: 2.2rem; text-align: center; }
+.ach-stars { font-size: 1.15rem; letter-spacing: .1rem; white-space: nowrap; }
+.star-on { color: #f59e0b; }
+.star-off { color: var(--lock); opacity: .45; }
+.claim-btn { padding: .3rem .65rem; font-size: .85rem; }
